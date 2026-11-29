@@ -7,7 +7,7 @@ Pour chaque entité :
 """
 from datetime import date
 from decimal import Decimal
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -78,3 +78,61 @@ class ArticleUpdate(BaseModel):
 
 class ArticleRead(ArticleCreate):
     model_config = ConfigDict(from_attributes=True)
+
+
+# --- Adresse -------------------------------------------------------------
+class AdresseCreate(BaseModel):
+    nature_adresse: str
+    rue: Optional[str] = None
+    quartier: Optional[str] = None
+    ville: Optional[str] = None
+    boite_postale: Optional[str] = None
+
+
+class AdresseUpdate(BaseModel):
+    nature_adresse: Optional[str] = None
+    rue: Optional[str] = None
+    quartier: Optional[str] = None
+    ville: Optional[str] = None
+    boite_postale: Optional[str] = None
+
+
+class AdresseRead(AdresseCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id_adresse: int
+    code_client: str
+
+
+# --- Client --------------------------------------------------------------
+class ClientCreate(BaseModel):
+    code_client: str
+    type_client: str
+    nom_client: str
+    niu_client: Optional[str] = None
+    telephone: Optional[str] = None
+    email: Optional[str] = None
+    # MCD : un client possède au moins une adresse (1,N) => on la fournit à la création
+    adresse: AdresseCreate
+
+
+class ClientUpdate(BaseModel):
+    type_client: Optional[str] = None
+    nom_client: Optional[str] = None
+    niu_client: Optional[str] = None
+    telephone: Optional[str] = None
+    email: Optional[str] = None
+    archive: Optional[bool] = None
+
+
+class ClientRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code_client: str
+    type_client: str
+    nom_client: str
+    niu_client: Optional[str] = None
+    telephone: Optional[str] = None
+    email: Optional[str] = None
+    archive: bool
+    adresses: List[AdresseRead] = []

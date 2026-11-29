@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import creer_tables
-from app.routes import references
+from app.routes import clients, references
 
 
 @asynccontextmanager
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Factures et devis", version="0.1.0", lifespan=lifespan)
 
 app.include_router(references.router)
+app.include_router(clients.router)
 
 
 @app.get("/", tags=["Accueil"])
