@@ -5,6 +5,10 @@ Règles de calcul (à confirmer selon votre modèle de devis) :
   (un nombre de jours ou de personnes absent compte pour 1)
 - remise = montant_remise s'il est donné, sinon taux_remise (%) du total HT
 - TVA = (total HT - remise) x taux de TVA, ou 0 si le document est exonéré
+
+Cycle de vie d'un devis : brouillon -> emis -> accepte (ou refuse).
+Seul un brouillon peut être supprimé ; un devis accepté peut être converti en
+facture (voir factures.py).
 """
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -72,9 +76,10 @@ def _numero_suivant(db: Session, prefixe: str) -> str:
     return f"{debut}{(max(suites) if suites else 0) + 1:03d}"
 
 
-def _presenter(devis) -> dict:
+def _sections_presentees(document) -> list:
+    """Sections et lignes d'un document, avec le total de chaque ligne."""
     sections = []
-    for s in sorted(devis.sections, key=lambda x: x.num_section):
+    for s in sorted(document.sections, key=lambda x: x.num_section):
         lignes = []
         for l in sorted(s.lignes, key=lambda x: x.num_ligne):
             lignes.append({
@@ -92,6 +97,10 @@ def _presenter(devis) -> dict:
             "titre_section": s.titre_section,
             "lignes": lignes,
         })
+    return sections
+
+
+def _presenter(devis) -> dict:
     return {
         "id_document": devis.id_document,
         "numero": devis.numero,
@@ -109,7 +118,7 @@ def _presenter(devis) -> dict:
         "exonere": devis.exonere,
         "motif_exoneration": devis.motif_exoneration,
         "duree_validite_jours": devis.duree_validite_jours,
-        "sections": sections,
+        "sections": _sections_presentees(devis),
         **_totaux(devis),
     }
 
@@ -217,3 +226,39 @@ def supprimer_devis(id_document: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Ce devis a été converti en facture")
     db.delete(devis)
     db.commit()
+
+
+# --------------------------------------------------------------------------
+# Cycle de vie du devis
+# --------------------------------------------------------------------------
+def _changer_statut(db: Session, id_document: int, requis: str, nouveau: str, datee=False):
+    devis = _devis_ou_404(db, id_document)
+    if devis.statut != requis:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Action impossible : le devis est « {devis.statut} » (attendu : « {requis} »)",
+        )
+    devis.statut = nouveau
+    if datee:
+        devis.date_emission = date.today()
+    db.commit()
+    db.refresh(devis)
+    return _presenter(devis)
+
+
+@router.post("/devis/{id_document}/emettre", response_model=DevisRead, tags=["Devis"])
+def emettre_devis(id_document: int, db: Session = Depends(get_db)):
+    """Brouillon -> émis (fixe la date d'émission)."""
+    return _changer_statut(db, id_document, "brouillon", "emis", datee=True)
+
+
+@router.post("/devis/{id_document}/accepter", response_model=DevisRead, tags=["Devis"])
+def accepter_devis(id_document: int, db: Session = Depends(get_db)):
+    """Émis -> accepté par le client."""
+    return _changer_statut(db, id_document, "emis", "accepte")
+
+
+@router.post("/devis/{id_document}/refuser", response_model=DevisRead, tags=["Devis"])
+def refuser_devis(id_document: int, db: Session = Depends(get_db)):
+    """Émis -> refusé par le client."""
+    return _changer_statut(db, id_document, "emis", "refuse")
