@@ -41,6 +41,7 @@ class LigneRead(BaseModel):
     num_ligne: int
     libelle_ligne: str
     ref_article: str
+    type_ligne: str  # "fourniture" ou "main_oeuvre"
     quantite: Decimal
     nb_jours: Optional[int] = None
     nb_personnes: Optional[int] = None
@@ -51,6 +52,7 @@ class LigneRead(BaseModel):
 class SectionRead(BaseModel):
     num_section: int
     titre_section: str
+    sous_total_ht: Decimal
     lignes: List[LigneRead]
 
 

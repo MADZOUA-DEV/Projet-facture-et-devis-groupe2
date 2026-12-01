@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import creer_tables
-from app.routes import clients, documents, factures, references, utilisateurs
+from app.routes import clients, documents, entreprise, factures, pdf, references, utilisateurs
 
 
 @asynccontextmanager
@@ -23,6 +23,8 @@ app.include_router(clients.router)
 app.include_router(utilisateurs.router)
 app.include_router(documents.router)
 app.include_router(factures.router)
+app.include_router(entreprise.router)
+app.include_router(pdf.router)
 
 
 @app.get("/", tags=["Accueil"])
