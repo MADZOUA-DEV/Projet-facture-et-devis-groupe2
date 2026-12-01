@@ -1,22 +1,26 @@
-"""Routes des devis : création, lecture, suppression d'un brouillon.
+"""Routes des devis : création, lecture, statuts, suppression d'un brouillon.
 
-Règles de calcul (à confirmer selon votre modèle de devis) :
-- total d'une ligne = quantité x nb jours x nb personnes x prix unitaire HT
-  (un nombre de jours ou de personnes absent compte pour 1)
-- remise = montant_remise s'il est donné, sinon taux_remise (%) du total HT
-- TVA = (total HT - remise) x taux de TVA, ou 0 si le document est exonéré
+Les règles de calcul (au franc près) sont dans app/calculs.py :
+- fourniture    : quantité x prix unitaire
+- main-d'oeuvre : jours x personnes x prix journalier
+- sous-total par section, remise, TVA, TTC (arrondi à l'unité, half-up)
+
+Un article est de la « main-d'oeuvre » si sa nature contient « main »
+(par exemple « main_oeuvre ») ; sinon, c'est une fourniture.
 
 Cycle de vie d'un devis : brouillon -> emis -> accepte (ou refuse).
 Seul un brouillon peut être supprimé ; un devis accepté peut être converti en
 facture (voir factures.py).
 """
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.calculs import arrondir as _arrondir
+from app.calculs import calculer_totaux, est_main_oeuvre, montant_ligne
 from app.database import get_db
 from app.models import (
     Adresse, Article, Client, Devis, Document, Facture,
@@ -26,46 +30,33 @@ from app.schemas_documents import DevisCreate, DevisRead
 
 router = APIRouter()
 
-CENT = Decimal("100")
-DEUX_DECIMALES = Decimal("0.01")
-
 
 # --------------------------------------------------------------------------
-# Calculs
+# Calculs sur un document enregistré
 # --------------------------------------------------------------------------
-def _arrondir(valeur: Decimal) -> Decimal:
-    return valeur.quantize(DEUX_DECIMALES, rounding=ROUND_HALF_UP)
-
-
 def _montant_ligne(ligne) -> Decimal:
-    return (
-        ligne.quantite
-        * (ligne.nb_jours or 1)
-        * (ligne.nb_personnes or 1)
-        * ligne.pu_applique_ht
+    return montant_ligne(
+        ligne.article.nature_article,
+        ligne.quantite,
+        ligne.nb_jours,
+        ligne.nb_personnes,
+        ligne.pu_applique_ht,
     )
 
 
-def _totaux(devis) -> dict:
-    total_lignes = sum(
-        (_montant_ligne(l) for s in devis.sections for l in s.lignes), Decimal("0")
+def _sous_totaux(document) -> list:
+    sections = sorted(document.sections, key=lambda x: x.num_section)
+    return [sum((_montant_ligne(l) for l in s.lignes), Decimal("0")) for s in sections]
+
+
+def _totaux(document) -> dict:
+    return calculer_totaux(
+        _sous_totaux(document),
+        document.taux_remise,
+        document.montant_remise,
+        document.exonere,
+        document.taux_tva.taux,
     )
-    remise = Decimal("0")
-    if devis.montant_remise:
-        remise = devis.montant_remise
-    elif devis.taux_remise:
-        remise = total_lignes * devis.taux_remise / CENT
-    net = total_lignes - remise
-    taux = Decimal("0") if devis.exonere else devis.taux_tva.taux
-    tva = net * taux / CENT
-    return {
-        "total_lignes_ht": _arrondir(total_lignes),
-        "remise": _arrondir(remise),
-        "total_ht_net": _arrondir(net),
-        "taux_tva": taux,
-        "montant_tva": _arrondir(tva),
-        "total_ttc": _arrondir(net + tva),
-    }
 
 
 def _numero_suivant(db: Session, prefixe: str) -> str:
@@ -76,25 +67,33 @@ def _numero_suivant(db: Session, prefixe: str) -> str:
     return f"{debut}{(max(suites) if suites else 0) + 1:03d}"
 
 
+# --------------------------------------------------------------------------
+# Présentation
+# --------------------------------------------------------------------------
 def _sections_presentees(document) -> list:
-    """Sections et lignes d'un document, avec le total de chaque ligne."""
+    """Sections et lignes d'un document, avec les totaux de chaque ligne et section."""
     sections = []
     for s in sorted(document.sections, key=lambda x: x.num_section):
         lignes = []
+        sous_total = Decimal("0")
         for l in sorted(s.lignes, key=lambda x: x.num_ligne):
+            total = _montant_ligne(l)
+            sous_total += total
             lignes.append({
                 "num_ligne": l.num_ligne,
                 "libelle_ligne": l.libelle_ligne,
                 "ref_article": l.ref_article,
+                "type_ligne": "main_oeuvre" if est_main_oeuvre(l.article.nature_article) else "fourniture",
                 "quantite": l.quantite,
                 "nb_jours": l.nb_jours,
                 "nb_personnes": l.nb_personnes,
                 "pu_applique_ht": l.pu_applique_ht,
-                "total_ligne_ht": _arrondir(_montant_ligne(l)),
+                "total_ligne_ht": total,
             })
         sections.append({
             "num_section": s.num_section,
             "titre_section": s.titre_section,
+            "sous_total_ht": sous_total,
             "lignes": lignes,
         })
     return sections
@@ -149,7 +148,8 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
     if client.archive:
         _refuser("Ce client est archivé")
 
-    if db.get(TauxTVA, donnees.code_taux) is None:
+    taux_tva = db.get(TauxTVA, donnees.code_taux)
+    if taux_tva is None:
         _refuser("Taux de TVA inconnu")
 
     for id_adresse, nom in (
@@ -180,25 +180,51 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
         duree_validite_jours=donnees.duree_validite_jours,
     )
 
+    sous_totaux = []
     for num_section, donnees_section in enumerate(donnees.sections, start=1):
         section = Section(num_section=num_section, titre_section=donnees_section.titre_section)
+        sous_total = Decimal("0")
         for num_ligne, donnees_ligne in enumerate(donnees_section.lignes, start=1):
             article = db.get(Article, donnees_ligne.ref_article)
             if article is None:
                 _refuser(f"Article inconnu : {donnees_ligne.ref_article}")
+
+            main_oeuvre = est_main_oeuvre(article.nature_article)
+            jours, personnes = donnees_ligne.nb_jours, donnees_ligne.nb_personnes
+            if main_oeuvre and (jours is None or personnes is None):
+                _refuser(
+                    f"« {article.designation} » est de la main-d'œuvre : "
+                    "indiquez nb_jours et nb_personnes"
+                )
+            if not main_oeuvre and (jours is not None or personnes is not None):
+                _refuser(
+                    f"« {article.designation} » est une fourniture : "
+                    "n'indiquez ni nb_jours ni nb_personnes"
+                )
+
             prix = donnees_ligne.pu_applique_ht
+            if prix is None:
+                prix = article.prix_catalogue_ht
+            sous_total += montant_ligne(article.nature_article, donnees_ligne.quantite, jours, personnes, prix)
             section.lignes.append(
                 Ligne(
                     num_ligne=num_ligne,
                     libelle_ligne=donnees_ligne.libelle_ligne or article.designation,
                     ref_article=article.ref_article,
                     quantite=donnees_ligne.quantite,
-                    nb_jours=donnees_ligne.nb_jours,
-                    nb_personnes=donnees_ligne.nb_personnes,
-                    pu_applique_ht=prix if prix is not None else article.prix_catalogue_ht,
+                    nb_jours=jours,
+                    nb_personnes=personnes,
+                    pu_applique_ht=prix,
                 )
             )
+        sous_totaux.append(sous_total)
         devis.sections.append(section)
+
+    totaux = calculer_totaux(
+        sous_totaux, donnees.taux_remise, donnees.montant_remise, donnees.exonere, taux_tva.taux
+    )
+    if totaux["total_ht_net"] < 0:
+        _refuser("La remise dépasse le total HT")
 
     db.add(devis)
     db.commit()
