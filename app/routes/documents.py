@@ -1,0 +1,219 @@
+"""Routes des devis : création, lecture, suppression d'un brouillon.
+
+Règles de calcul (à confirmer selon votre modèle de devis) :
+- total d'une ligne = quantité x nb jours x nb personnes x prix unitaire HT
+  (un nombre de jours ou de personnes absent compte pour 1)
+- remise = montant_remise s'il est donné, sinon taux_remise (%) du total HT
+- TVA = (total HT - remise) x taux de TVA, ou 0 si le document est exonéré
+"""
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import (
+    Adresse, Article, Client, Devis, Document, Facture,
+    Ligne, Section, TauxTVA, Utilisateur,
+)
+from app.schemas_documents import DevisCreate, DevisRead
+
+router = APIRouter()
+
+CENT = Decimal("100")
+DEUX_DECIMALES = Decimal("0.01")
+
+
+# --------------------------------------------------------------------------
+# Calculs
+# --------------------------------------------------------------------------
+def _arrondir(valeur: Decimal) -> Decimal:
+    return valeur.quantize(DEUX_DECIMALES, rounding=ROUND_HALF_UP)
+
+
+def _montant_ligne(ligne) -> Decimal:
+    return (
+        ligne.quantite
+        * (ligne.nb_jours or 1)
+        * (ligne.nb_personnes or 1)
+        * ligne.pu_applique_ht
+    )
+
+
+def _totaux(devis) -> dict:
+    total_lignes = sum(
+        (_montant_ligne(l) for s in devis.sections for l in s.lignes), Decimal("0")
+    )
+    remise = Decimal("0")
+    if devis.montant_remise:
+        remise = devis.montant_remise
+    elif devis.taux_remise:
+        remise = total_lignes * devis.taux_remise / CENT
+    net = total_lignes - remise
+    taux = Decimal("0") if devis.exonere else devis.taux_tva.taux
+    tva = net * taux / CENT
+    return {
+        "total_lignes_ht": _arrondir(total_lignes),
+        "remise": _arrondir(remise),
+        "total_ht_net": _arrondir(net),
+        "taux_tva": taux,
+        "montant_tva": _arrondir(tva),
+        "total_ttc": _arrondir(net + tva),
+    }
+
+
+def _numero_suivant(db: Session, prefixe: str) -> str:
+    """Numéro de la forme DEV-2026-001 (la suite repart à 1 chaque année)."""
+    debut = f"{prefixe}-{date.today().year}-"
+    existants = db.query(Document.numero).filter(Document.numero.like(f"{debut}%")).all()
+    suites = [int(n[0][len(debut):]) for n in existants if n[0][len(debut):].isdigit()]
+    return f"{debut}{(max(suites) if suites else 0) + 1:03d}"
+
+
+def _presenter(devis) -> dict:
+    sections = []
+    for s in sorted(devis.sections, key=lambda x: x.num_section):
+        lignes = []
+        for l in sorted(s.lignes, key=lambda x: x.num_ligne):
+            lignes.append({
+                "num_ligne": l.num_ligne,
+                "libelle_ligne": l.libelle_ligne,
+                "ref_article": l.ref_article,
+                "quantite": l.quantite,
+                "nb_jours": l.nb_jours,
+                "nb_personnes": l.nb_personnes,
+                "pu_applique_ht": l.pu_applique_ht,
+                "total_ligne_ht": _arrondir(_montant_ligne(l)),
+            })
+        sections.append({
+            "num_section": s.num_section,
+            "titre_section": s.titre_section,
+            "lignes": lignes,
+        })
+    return {
+        "id_document": devis.id_document,
+        "numero": devis.numero,
+        "type_document": devis.type_document,
+        "date_creation": devis.date_creation,
+        "date_emission": devis.date_emission,
+        "statut": devis.statut,
+        "id_utilisateur": devis.id_utilisateur,
+        "code_client": devis.code_client,
+        "id_adresse_facturation": devis.id_adresse_facturation,
+        "id_adresse_execution": devis.id_adresse_execution,
+        "code_taux": devis.code_taux,
+        "taux_remise": devis.taux_remise,
+        "montant_remise": devis.montant_remise,
+        "exonere": devis.exonere,
+        "motif_exoneration": devis.motif_exoneration,
+        "duree_validite_jours": devis.duree_validite_jours,
+        "sections": sections,
+        **_totaux(devis),
+    }
+
+
+def _refuser(message: str):
+    raise HTTPException(status_code=422, detail=message)
+
+
+def _devis_ou_404(db: Session, id_document: int) -> Devis:
+    devis = db.get(Devis, id_document)
+    if devis is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
+    return devis
+
+
+# --------------------------------------------------------------------------
+# Routes
+# --------------------------------------------------------------------------
+@router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
+def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
+    utilisateur = db.get(Utilisateur, donnees.id_utilisateur)
+    if utilisateur is None or not utilisateur.actif:
+        _refuser("Utilisateur inconnu ou inactif")
+
+    client = db.get(Client, donnees.code_client)
+    if client is None:
+        _refuser("Client inconnu")
+    if client.archive:
+        _refuser("Ce client est archivé")
+
+    if db.get(TauxTVA, donnees.code_taux) is None:
+        _refuser("Taux de TVA inconnu")
+
+    for id_adresse, nom in (
+        (donnees.id_adresse_facturation, "facturation"),
+        (donnees.id_adresse_execution, "exécution"),
+    ):
+        if id_adresse is None:
+            continue
+        adresse = db.get(Adresse, id_adresse)
+        if adresse is None or adresse.code_client != client.code_client:
+            _refuser(f"L'adresse de {nom} doit être une adresse de ce client")
+
+    if donnees.taux_remise is not None and donnees.montant_remise is not None:
+        _refuser("Indiquez soit un taux de remise, soit un montant de remise")
+
+    devis = Devis(
+        numero=_numero_suivant(db, "DEV"),
+        statut="brouillon",
+        id_utilisateur=donnees.id_utilisateur,
+        code_client=donnees.code_client,
+        id_adresse_facturation=donnees.id_adresse_facturation,
+        id_adresse_execution=donnees.id_adresse_execution,
+        code_taux=donnees.code_taux,
+        taux_remise=donnees.taux_remise,
+        montant_remise=donnees.montant_remise,
+        exonere=donnees.exonere,
+        motif_exoneration=donnees.motif_exoneration,
+        duree_validite_jours=donnees.duree_validite_jours,
+    )
+
+    for num_section, donnees_section in enumerate(donnees.sections, start=1):
+        section = Section(num_section=num_section, titre_section=donnees_section.titre_section)
+        for num_ligne, donnees_ligne in enumerate(donnees_section.lignes, start=1):
+            article = db.get(Article, donnees_ligne.ref_article)
+            if article is None:
+                _refuser(f"Article inconnu : {donnees_ligne.ref_article}")
+            prix = donnees_ligne.pu_applique_ht
+            section.lignes.append(
+                Ligne(
+                    num_ligne=num_ligne,
+                    libelle_ligne=donnees_ligne.libelle_ligne or article.designation,
+                    ref_article=article.ref_article,
+                    quantite=donnees_ligne.quantite,
+                    nb_jours=donnees_ligne.nb_jours,
+                    nb_personnes=donnees_ligne.nb_personnes,
+                    pu_applique_ht=prix if prix is not None else article.prix_catalogue_ht,
+                )
+            )
+        devis.sections.append(section)
+
+    db.add(devis)
+    db.commit()
+    db.refresh(devis)
+    return _presenter(devis)
+
+
+@router.get("/devis", response_model=List[DevisRead], tags=["Devis"])
+def lister_devis(db: Session = Depends(get_db)):
+    devis = db.query(Devis).order_by(Devis.id_document.desc()).all()
+    return [_presenter(d) for d in devis]
+
+
+@router.get("/devis/{id_document}", response_model=DevisRead, tags=["Devis"])
+def lire_devis(id_document: int, db: Session = Depends(get_db)):
+    return _presenter(_devis_ou_404(db, id_document))
+
+
+@router.delete("/devis/{id_document}", status_code=204, tags=["Devis"])
+def supprimer_devis(id_document: int, db: Session = Depends(get_db)):
+    devis = _devis_ou_404(db, id_document)
+    if devis.statut != "brouillon":
+        raise HTTPException(status_code=409, detail="Seul un brouillon peut être supprimé")
+    if db.query(Facture).filter(Facture.id_devis == id_document).first() is not None:
+        raise HTTPException(status_code=409, detail="Ce devis a été converti en facture")
+    db.delete(devis)
+    db.commit()
