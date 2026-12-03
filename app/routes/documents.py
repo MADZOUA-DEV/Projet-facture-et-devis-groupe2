@@ -64,7 +64,7 @@ def _numero_suivant(db: Session, prefixe: str) -> str:
     debut = f"{prefixe}-{date.today().year}-"
     existants = db.query(Document.numero).filter(Document.numero.like(f"{debut}%")).all()
     suites = [int(n[0][len(debut):]) for n in existants if n[0][len(debut):].isdigit()]
-    return f"{debut}{(max(suites) if suites else 0) + 1:03d}"
+    return f"{debut}{(max(suites) if suites else 0) + 1:04d}"
 
 
 # --------------------------------------------------------------------------
@@ -275,16 +275,16 @@ def _changer_statut(db: Session, id_document: int, requis: str, nouveau: str, da
 @router.post("/devis/{id_document}/emettre", response_model=DevisRead, tags=["Devis"])
 def emettre_devis(id_document: int, db: Session = Depends(get_db)):
     """Brouillon -> émis (fixe la date d'émission)."""
-    return _changer_statut(db, id_document, "brouillon", "emis", datee=True)
+    return _changer_statut(db, id_document, "brouillon", "envoye", datee=True)
 
 
 @router.post("/devis/{id_document}/accepter", response_model=DevisRead, tags=["Devis"])
 def accepter_devis(id_document: int, db: Session = Depends(get_db)):
     """Émis -> accepté par le client."""
-    return _changer_statut(db, id_document, "emis", "accepte")
+    return _changer_statut(db, id_document, "envoye", "accepte")
 
 
 @router.post("/devis/{id_document}/refuser", response_model=DevisRead, tags=["Devis"])
 def refuser_devis(id_document: int, db: Session = Depends(get_db)):
     """Émis -> refusé par le client."""
-    return _changer_statut(db, id_document, "emis", "refuse")
+    return _changer_statut(db, id_document, "envoye", "refuse")

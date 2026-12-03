@@ -20,7 +20,7 @@ class UtilisateurCreate(BaseModel):
     login: str
     nom_utilisateur: str
     mot_de_passe: str = Field(min_length=8)
-    role: str = "utilisateur"
+    role: str = "commercial"
 
 
 class UtilisateurRead(BaseModel):
