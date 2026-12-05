@@ -58,7 +58,7 @@ class SectionRead(BaseModel):
 
 class DevisRead(BaseModel):
     id_document: int
-    numero: str
+    numero: Optional[str] = None  # NULL tant que le devis est un brouillon
     type_document: str
     date_creation: date
     date_emission: Optional[date] = None

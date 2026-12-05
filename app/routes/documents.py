@@ -8,7 +8,8 @@ Les règles de calcul (au franc près) sont dans app/calculs.py :
 Un article est de la « main-d'oeuvre » si sa nature contient « main »
 (par exemple « main_oeuvre ») ; sinon, c'est une fourniture.
 
-Cycle de vie d'un devis : brouillon -> emis -> accepte (ou refuse).
+Cycle de vie d'un devis : brouillon -> envoye -> accepte (ou refuse, expire).
+Le numéro est attribué à l'émission par la fonction SQL emettre_document().
 Seul un brouillon peut être supprimé ; un devis accepté peut être converti en
 facture (voir factures.py).
 """
@@ -17,6 +18,7 @@ from decimal import Decimal
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.calculs import arrondir as _arrondir
@@ -57,14 +59,6 @@ def _totaux(document) -> dict:
         document.exonere,
         document.taux_tva.taux,
     )
-
-
-def _numero_suivant(db: Session, prefixe: str) -> str:
-    """Numéro de la forme DEV-2026-001 (la suite repart à 1 chaque année)."""
-    debut = f"{prefixe}-{date.today().year}-"
-    existants = db.query(Document.numero).filter(Document.numero.like(f"{debut}%")).all()
-    suites = [int(n[0][len(debut):]) for n in existants if n[0][len(debut):].isdigit()]
-    return f"{debut}{(max(suites) if suites else 0) + 1:04d}"
 
 
 # --------------------------------------------------------------------------
@@ -166,7 +160,6 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
         _refuser("Indiquez soit un taux de remise, soit un montant de remise")
 
     devis = Devis(
-        numero=_numero_suivant(db, "DEV"),
         statut="brouillon",
         id_utilisateur=donnees.id_utilisateur,
         code_client=donnees.code_client,
@@ -274,8 +267,13 @@ def _changer_statut(db: Session, id_document: int, requis: str, nouveau: str, da
 
 @router.post("/devis/{id_document}/emettre", response_model=DevisRead, tags=["Devis"])
 def emettre_devis(id_document: int, db: Session = Depends(get_db)):
-    """Brouillon -> émis (fixe la date d'émission)."""
-    return _changer_statut(db, id_document, "brouillon", "envoye", datee=True)
+    """Brouillon -> envoyé : la base attribue le numéro définitif (EBD-05)."""
+    _devis_ou_404(db, id_document)
+    db.execute(text("SELECT emettre_document(:id)"), {"id": id_document})
+    db.commit()
+    devis = _devis_ou_404(db, id_document)
+    db.refresh(devis)
+    return _presenter(devis)
 
 
 @router.post("/devis/{id_document}/accepter", response_model=DevisRead, tags=["Devis"])

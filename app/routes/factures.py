@@ -3,7 +3,8 @@
 Cycle de vie d'une facture :
     brouillon -> emise -> partiellement_payee -> payee
 
-Une facture ne se supprime jamais (elle serait annulée par un avoir, à venir).
+Une facture émise est immuable (déclencheur SQL) : elle ne se supprime pas, elle est
+annulée par un avoir (à venir). Le numéro est attribué à l'émission par la base.
 Règle appliquée pour l'instant : un devis ne peut être converti qu'une seule fois.
 """
 from datetime import date, timedelta
@@ -12,12 +13,13 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Facture, Ligne, Reglement, Section, Utilisateur
 from app.routes.documents import (
-    _arrondir, _devis_ou_404, _numero_suivant, _refuser, _sections_presentees, _totaux,
+    _arrondir, _devis_ou_404, _refuser, _sections_presentees, _totaux,
 )
 from app.schemas_documents import SectionRead
 
@@ -52,7 +54,7 @@ class ReglementRead(BaseModel):
 
 class FactureRead(BaseModel):
     id_document: int
-    numero: str
+    numero: Optional[str] = None
     type_document: str
     date_creation: date
     date_emission: Optional[date] = None
@@ -142,7 +144,6 @@ def convertir_devis(id_document: int, donnees: ConversionDevis, db: Session = De
         _refuser("Utilisateur inconnu ou inactif")
 
     facture = Facture(
-        numero=_numero_suivant(db, "FAC"),
         statut="brouillon",
         id_utilisateur=donnees.id_utilisateur,
         code_client=devis.code_client,
@@ -197,16 +198,11 @@ def lire_facture(id_document: int, db: Session = Depends(get_db)):
 
 @router.post("/factures/{id_document}/emettre", response_model=FactureRead, tags=["Factures"])
 def emettre_facture(id_document: int, db: Session = Depends(get_db)):
-    """Brouillon -> émise (fixe la date d'émission)."""
-    facture = _facture_ou_404(db, id_document)
-    if facture.statut != "brouillon":
-        raise HTTPException(
-            status_code=409,
-            detail=f"Seul un brouillon peut être émis (statut actuel : « {facture.statut} »)",
-        )
-    facture.statut = "emise"
-    facture.date_emission = date.today()
+    """Brouillon -> émise : la base attribue le numéro définitif (EBD-05)."""
+    _facture_ou_404(db, id_document)
+    db.execute(text("SELECT emettre_document(:id)"), {"id": id_document})
     db.commit()
+    facture = _facture_ou_404(db, id_document)
     db.refresh(facture)
     return _presenter_facture(facture)
 
