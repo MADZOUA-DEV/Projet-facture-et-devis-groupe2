@@ -144,3 +144,27 @@ DROP TRIGGER IF EXISTS trg_reglement_statut ON reglements;
 CREATE TRIGGER trg_reglement_statut
     AFTER INSERT ON reglements
     FOR EACH ROW EXECUTE FUNCTION fn_maj_statut_facture();
+
+-- ----------------------------------------------------------------------------
+-- RG-12 / RG-15 : un avoir corrige une facture ÉMISE, et une facture est
+-- annulée par un seul avoir (avoir total).
+-- ----------------------------------------------------------------------------
+ALTER TABLE avoirs DROP CONSTRAINT IF EXISTS uq_avoir_facture;
+ALTER TABLE avoirs ADD CONSTRAINT uq_avoir_facture UNIQUE (id_facture);
+
+CREATE OR REPLACE FUNCTION fn_controle_avoir() RETURNS trigger AS $$
+DECLARE
+    v_statut VARCHAR;
+BEGIN
+    SELECT statut INTO v_statut FROM documents WHERE id_document = NEW.id_facture;
+    IF v_statut IS NULL OR v_statut NOT IN ('emise', 'partiellement_payee', 'payee') THEN
+        RAISE EXCEPTION 'Un avoir ne peut corriger qu''une facture émise (statut actuel : « % »)', v_statut;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_avoir_controle ON avoirs;
+CREATE TRIGGER trg_avoir_controle
+    BEFORE INSERT ON avoirs
+    FOR EACH ROW EXECUTE FUNCTION fn_controle_avoir();

@@ -5,7 +5,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
-from app.routes import clients, documents, entreprise, factures, pdf, references, utilisateurs
+from app.routes import (
+    avoirs, clients, documents, entreprise, factures, pdf, references, utilisateurs,
+)
 
 app = FastAPI(title="Factures et devis", version="0.2.0")
 
@@ -14,6 +16,7 @@ app.include_router(clients.router)
 app.include_router(utilisateurs.router)
 app.include_router(documents.router)
 app.include_router(factures.router)
+app.include_router(avoirs.router)
 app.include_router(entreprise.router)
 app.include_router(pdf.router)
 

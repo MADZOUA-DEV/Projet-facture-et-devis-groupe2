@@ -126,6 +126,13 @@ BEGIN
            date_emission = CURRENT_DATE
      WHERE id_document = p_id_document;
 
+    -- RG-12 : l'émission d'un avoir place la facture d'origine « annulée par avoir »
+    IF v_type = 'avoir' THEN
+        UPDATE documents
+           SET statut = 'annulee_par_avoir'
+         WHERE id_document = (SELECT id_facture FROM avoirs WHERE id_document = p_id_document);
+    END IF;
+
     RETURN v_numero;
 END;
 $$ LANGUAGE plpgsql;
