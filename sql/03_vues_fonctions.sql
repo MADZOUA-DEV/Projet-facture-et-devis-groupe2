@@ -78,6 +78,9 @@ SELECT f.id_document AS id_facture,
 -- sans trou et sans doublon, même en cas d'accès simultanés : le compteur est
 -- verrouillé (SELECT ... FOR UPDATE) et mis à jour dans la même transaction
 -- que l'émission. Si l'émission échoue, le compteur revient en arrière.
+-- SECURITY DEFINER : la fonction s'exécute avec les droits du propriétaire, ce
+-- qui permet de refuser à l'application tout accès direct à la table compteurs
+-- (voir 06_roles_droits.sql).
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION emettre_document(p_id_document INTEGER) RETURNS VARCHAR AS $$
 DECLARE
@@ -135,4 +138,4 @@ BEGIN
 
     RETURN v_numero;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
