@@ -54,7 +54,7 @@ GRANT SELECT ON v_montants_lignes, v_totaux_document, v_reste_a_payer TO app_fac
 
 -- Numérotation : uniquement par la fonction (SECURITY DEFINER), jamais en direct.
 -- La table compteurs n'est donc accessible à aucun rôle applicatif.
-GRANT EXECUTE ON FUNCTION emettre_document(INTEGER) TO app_factures;
+GRANT EXECUTE ON FUNCTION emettre_document(INTEGER, DATE) TO app_factures;
 
 -- ----------------------------------------------------------------------------
 -- lecture_compta : lecture seule, sans données d'authentification

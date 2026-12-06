@@ -82,16 +82,22 @@ SELECT f.id_document AS id_facture,
 -- qui permet de refuser à l'application tout accès direct à la table compteurs
 -- (voir 06_roles_droits.sql).
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION emettre_document(p_id_document INTEGER) RETURNS VARCHAR AS $$
+-- La date d'émission est facultative (aujourd'hui par défaut) : le jeu de données
+-- l'utilise pour répartir les documents sur l'année.
+DROP FUNCTION IF EXISTS emettre_document(INTEGER);
+CREATE OR REPLACE FUNCTION emettre_document(p_id_document INTEGER, p_date DATE DEFAULT CURRENT_DATE)
+RETURNS VARCHAR AS $$
 DECLARE
     v_type      VARCHAR;
     v_statut    VARCHAR;
-    v_annee     SMALLINT := EXTRACT(YEAR FROM CURRENT_DATE)::SMALLINT;
+    v_annee     SMALLINT;
     v_dernier   INTEGER;
     v_prefixe   VARCHAR(3);
     v_numero    VARCHAR(20);
     v_nb_lignes INTEGER;
 BEGIN
+    v_annee := EXTRACT(YEAR FROM p_date)::SMALLINT;
+
     SELECT type_document, statut INTO v_type, v_statut
       FROM documents WHERE id_document = p_id_document FOR UPDATE;
     IF NOT FOUND THEN
@@ -126,7 +132,7 @@ BEGIN
     UPDATE documents
        SET numero = v_numero,
            statut = CASE v_type WHEN 'devis' THEN 'envoye' WHEN 'facture' THEN 'emise' ELSE 'emis' END,
-           date_emission = CURRENT_DATE
+           date_emission = p_date
      WHERE id_document = p_id_document;
 
     -- RG-12 : l'émission d'un avoir place la facture d'origine « annulée par avoir »
