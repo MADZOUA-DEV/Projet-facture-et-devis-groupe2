@@ -4,3 +4,4 @@ __pycache__/
 *.db
 static/cachet.png
 static/signature.png
+sauvegardes/

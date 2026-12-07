@@ -1,0 +1,108 @@
+  mois   | nb_factures |  ca_ht  |  tva   | ca_ttc  
+---------+-------------+---------+--------+---------
+ 2026-01 |           1 | 1129300 | 217390 | 1346690
+ 2026-02 |           1 | 2852500 | 549106 | 3401606
+ 2026-03 |           1 | 2568000 | 494340 | 3062340
+ 2026-04 |           2 | 3670900 | 706648 | 4377548
+ 2026-05 |           1 | 2261800 | 435397 | 2697197
+ 2026-06 |           1 | 3565400 | 686340 | 4251740
+ 2026-07 |           2 | 4012500 | 772406 | 4784906
+ 2026-08 |           2 | 3129300 | 602391 | 3731691
+ 2026-09 |           2 | 3478500 | 669612 | 4148112
+ 2026-10 |           4 | 5589112 | 586348 | 6175460
+ 2026-11 |           1 | 2090000 |      0 | 2090000
+(11 rows)
+
+ code_client |            nom_client            |  mois   | ca_ttc  
+-------------+----------------------------------+---------+---------
+ CLI002      | Hôtel Les Palmiers               | 2026-01 | 1346690
+ CLI005      | Boulangerie Le Fournil Doré      | 2026-02 | 3401606
+ CLI011      | Brasserie du Plateau             | 2026-03 | 3062340
+ CLI017      | Société Immobilière Terra Nova   | 2026-04 | 2324540
+ CLI014      | Centre Commercial Le Marché Bleu | 2026-04 | 2053008
+ CLI023      | Mme Prisca Nkou (fictif)         | 2026-05 | 2697197
+ CLI001      | Alpha Constructions SARL         | 2026-06 | 4251740
+ CLI004      | Complexe Scolaire Horizon        | 2026-07 | 2485170
+ CLI007      | Imprimerie Nouvelle Vague        | 2026-07 | 2299736
+ CLI010      | Garage Auto Rapide               | 2026-08 | 2440690
+ CLI013      | Station Horizon Énergie          | 2026-08 | 1291001
+ CLI019      | Mme Clarisse Onana (fictif)      | 2026-09 | 2460128
+ CLI016      | École Primaire Les Bambins       | 2026-09 | 1687984
+ CLI006      | Supermarché Prix Doux            | 2026-10 | 2543150
+ CLI003      | Clinique Sainte-Aurore           | 2026-10 | 2131787
+ CLI025      | Mme Sylvie Fouda (fictif)        | 2026-10 | 1075635
+ CLI022      | M. Gaston Ekani (fictif)         | 2026-10 |  424888
+ CLI009      | Pharmacie du Carrefour           | 2026-11 | 2090000
+(18 rows)
+
+ code_client |         nom_client          | nb_factures | ca_ttc  
+-------------+-----------------------------+-------------+---------
+ CLI001      | Alpha Constructions SARL    |           1 | 4251740
+ CLI005      | Boulangerie Le Fournil Doré |           1 | 3401606
+ CLI011      | Brasserie du Plateau        |           1 | 3062340
+ CLI023      | Mme Prisca Nkou (fictif)    |           1 | 2697197
+ CLI006      | Supermarché Prix Doux       |           1 | 2543150
+(5 rows)
+
+ ref_article |                        designation                        | quantite_vendue | montant_ht 
+-------------+-----------------------------------------------------------+-----------------+------------
+ ECL014      | Potence d'éclairage public 6 m                            |           48.00 |    5619600
+ MO009       | Technicien de mise en service et essais (prix journalier) |             116 |    3294500
+ TEL011      | Enregistreur vidéo 8 voies                                |           38.00 |    3230000
+ CAB007      | Câble U1000 R2V 4G16 mm²                                  |          350.00 |    2275000
+ MO004       | Technicien réseaux et télécoms (prix journalier)          |              96 |    1956000
+ MO006       | Ingénieur d'études électricité (prix journalier)          |              36 |    1835000
+ MO002       | Aide-électricien (prix journalier)                        |             119 |    1198000
+ MO010       | Spécialiste mise à la terre (prix journalier)             |              79 |    1185000
+ TEL007      | Point d'accès Wi-Fi                                       |           24.00 |    1152000
+ MO001       | Électricien qualifié (prix journalier)                    |              77 |     962500
+(10 rows)
+
+   libelle_famille   |  ca_ht   | part_pct 
+---------------------+----------+----------
+ Main-d'œuvre        | 11610000 |     33.4
+ Éclairage           |  9024500 |     25.9
+ Réseaux et télécoms |  6699750 |     19.3
+ Protection          |  3651100 |     10.5
+ Câblage             |  3078800 |      8.8
+ Appareillage        |   736600 |      2.1
+(6 rows)
+
+    numero     |            nom_client            | date_emission | jours_attente | total_ttc 
+---------------+----------------------------------+---------------+---------------+-----------
+ DEV-2026-0021 | Mme Prisca Nkou (fictif)         | 2026-11-12    |            25 |    691054
+ DEV-2026-0022 | Clinique Sainte-Aurore           | 2026-11-16    |            21 |   1848256
+ DEV-2026-0023 | Cabinet d'Architecture Bâti Plus | 2026-11-19    |            18 |   1044153
+(3 rows)
+
+    numero     |         nom_client          | date_echeance | jours_de_retard | total_ttc | total_regle | reste_a_payer 
+---------------+-----------------------------+---------------+-----------------+-----------+-------------+---------------
+ FAC-2026-0014 | École Primaire Les Bambins  | 2026-10-08    |              60 |   1687984 |      928391 |        759593
+ FAC-2026-0015 | Mme Clarisse Onana (fictif) | 2026-10-24    |              44 |   2460128 |     1353070 |       1107058
+ FAC-2026-0016 | M. Gaston Ekani (fictif)    | 2026-11-05    |              32 |    424888 |      233688 |        191200
+ FAC-2026-0017 | Mme Sylvie Fouda (fictif)   | 2026-11-13    |              24 |   1075635 |      645381 |        430254
+ FAC-2026-0018 | Clinique Sainte-Aurore      | 2026-11-20    |              17 |   2131787 |           0 |       2131787
+ FAC-2026-0019 | Supermarché Prix Doux       | 2026-11-27    |              10 |   2543150 |           0 |       2543150
+(6 rows)
+
+ devis_emis | devis_acceptes | devis_factures | taux_transformation_pct 
+------------+----------------+----------------+-------------------------
+         26 |             11 |             11 |                    42.3
+(1 row)
+
+ code_client |         nom_client          | nb_factures_ouvertes | reste_a_payer 
+-------------+-----------------------------+----------------------+---------------
+ CLI006      | Supermarché Prix Doux       |                    1 |       2543150
+ CLI003      | Clinique Sainte-Aurore      |                    1 |       2131787
+ CLI009      | Pharmacie du Carrefour      |                    1 |       2090000
+ CLI019      | Mme Clarisse Onana (fictif) |                    1 |       1107058
+ CLI016      | École Primaire Les Bambins  |                    1 |        759593
+ CLI025      | Mme Sylvie Fouda (fictif)   |                    1 |        430254
+ CLI022      | M. Gaston Ekani (fictif)    |                    1 |        191200
+(7 rows)
+
+ nb_factures_payees | delai_moyen_jours 
+--------------------+-------------------
+                 11 |              16.5
+(1 row)
+
