@@ -1,5 +1,5 @@
 """Routes des clients et de leurs adresses (association POSSEDER : 1,N)."""
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_
@@ -17,8 +17,16 @@ router = APIRouter()
 # Clients
 # --------------------------------------------------------------------------
 @router.get("/clients", response_model=List[schemas.ClientRead], tags=["Clients"])
-def lister_clients(inclure_archives: bool = False, db: Session = Depends(get_db)):
+def lister_clients(
+    inclure_archives: bool = False,
+    q: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Liste des clients ; `q` cherche dans le code et le nom (sans tenir compte des majuscules)."""
     requete = db.query(Client)
+    if q and q.strip():
+        motif = f"%{q.strip()}%"
+        requete = requete.filter(or_(Client.nom_client.ilike(motif), Client.code_client.ilike(motif)))
     if not inclure_archives:
         requete = requete.filter(Client.archive == False)  # noqa: E712
     return requete.order_by(Client.nom_client).all()

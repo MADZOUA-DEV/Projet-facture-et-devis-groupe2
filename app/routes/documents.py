@@ -13,9 +13,9 @@ Le numéro est attribué à l'émission par la fonction SQL emettre_document().
 Seul un brouillon peut être supprimé ; un devis accepté peut être converti en
 facture (voir factures.py).
 """
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -227,10 +227,40 @@ def creer_devis(
     return _presenter(devis)
 
 
+def expirer_devis_en_retard(db: Session) -> int:
+    """Passe à « expire » les devis envoyés dont la durée de validité est dépassée.
+    Retourne le nombre de devis modifiés."""
+    modifies = 0
+    for d in db.query(Devis).filter(Devis.statut == "envoye").all():
+        if d.date_emission and d.date_emission + timedelta(days=d.duree_validite_jours) < date.today():
+            d.statut = "expire"
+            modifies += 1
+    if modifies:
+        db.commit()
+    return modifies
+
+
 @router.get("/devis", response_model=List[DevisRead], tags=["Devis"])
-def lister_devis(db: Session = Depends(get_db)):
-    devis = db.query(Devis).order_by(Devis.id_document.desc()).all()
-    return [_presenter(d) for d in devis]
+def lister_devis(
+    statut: Optional[str] = None,
+    code_client: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Liste des devis, filtrable par statut et par client.
+    Les devis dont la validité est dépassée passent d'abord à « expire »."""
+    expirer_devis_en_retard(db)
+    requete = db.query(Devis)
+    if statut:
+        requete = requete.filter(Devis.statut == statut)
+    if code_client:
+        requete = requete.filter(Devis.code_client == code_client)
+    return [_presenter(d) for d in requete.order_by(Devis.id_document.desc()).all()]
+
+
+@router.post("/devis/expirer", tags=["Devis"])
+def expirer_devis(db: Session = Depends(get_db)):
+    """Force le contrôle de validité (le contrôle se fait aussi à chaque liste)."""
+    return {"devis_expires": expirer_devis_en_retard(db)}
 
 
 @router.get("/devis/{id_document}", response_model=DevisRead, tags=["Devis"])
@@ -288,3 +318,44 @@ def accepter_devis(id_document: int, db: Session = Depends(get_db)):
 def refuser_devis(id_document: int, db: Session = Depends(get_db)):
     """Émis -> refusé par le client."""
     return _changer_statut(db, id_document, "envoye", "refuse")
+
+
+@router.post("/devis/{id_document}/dupliquer", response_model=DevisRead, status_code=201, tags=["Devis"])
+def dupliquer_devis(
+    id_document: int,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
+    """Copie un devis (en brouillon, sans numéro) : client, adresses, remise,
+    sections et lignes. Les prix sont ceux du devis d'origine."""
+    source = _devis_ou_404(db, id_document)
+    copie = Devis(
+        statut="brouillon",
+        id_utilisateur=utilisateur.id_utilisateur,
+        code_client=source.code_client,
+        id_adresse_facturation=source.id_adresse_facturation,
+        id_adresse_execution=source.id_adresse_execution,
+        code_taux=source.code_taux,
+        taux_remise=source.taux_remise,
+        montant_remise=source.montant_remise,
+        exonere=source.exonere,
+        motif_exoneration=source.motif_exoneration,
+        duree_validite_jours=source.duree_validite_jours,
+    )
+    for s in sorted(source.sections, key=lambda x: x.num_section):
+        section = Section(num_section=s.num_section, titre_section=s.titre_section)
+        for l in sorted(s.lignes, key=lambda x: x.num_ligne):
+            section.lignes.append(Ligne(
+                num_ligne=l.num_ligne,
+                libelle_ligne=l.libelle_ligne,
+                ref_article=l.ref_article,
+                quantite=l.quantite,
+                nb_jours=l.nb_jours,
+                nb_personnes=l.nb_personnes,
+                pu_applique_ht=l.pu_applique_ht,
+            ))
+        copie.sections.append(section)
+    db.add(copie)
+    db.commit()
+    db.refresh(copie)
+    return _presenter(copie)

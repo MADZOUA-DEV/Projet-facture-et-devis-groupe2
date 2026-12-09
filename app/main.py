@@ -10,11 +10,12 @@ from sqlalchemy.exc import DBAPIError
 
 from app.auth import verifier_acces
 from app.routes import (
-    auth, avoirs, clients, documents, entreprise, factures, journal, pdf, references, utilisateurs,
+    auth, avoirs, clients, documents, entreprise, exports, factures, journal, pdf, references,
+    tableau_de_bord, utilisateurs,
 )
 
 # Toute l'application exige un jeton valide (sauf /auth/login et /) : voir app/auth.py
-app = FastAPI(title="Factures et devis", version="0.3.0", dependencies=[Depends(verifier_acces)])
+app = FastAPI(title="Factures et devis", version="0.4.0", dependencies=[Depends(verifier_acces)])
 
 # Adresses des interfaces autorisées à appeler l'API depuis un navigateur
 origines = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if o.strip()]
@@ -36,6 +37,8 @@ app.include_router(avoirs.router)
 app.include_router(entreprise.router)
 app.include_router(pdf.router)
 app.include_router(journal.router)
+app.include_router(tableau_de_bord.router)
+app.include_router(exports.router)
 
 
 @app.exception_handler(DBAPIError)
