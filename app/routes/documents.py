@@ -79,6 +79,7 @@ def _sections_presentees(document) -> list:
                 "libelle_ligne": l.libelle_ligne,
                 "ref_article": l.ref_article,
                 "type_ligne": "main_oeuvre" if est_main_oeuvre(l.article.nature_article) else "fourniture",
+                "unite": l.article.code_unite,
                 "quantite": l.quantite,
                 "nb_jours": l.nb_jours,
                 "nb_personnes": l.nb_personnes,
@@ -131,13 +132,9 @@ def _devis_ou_404(db: Session, id_document: int) -> Devis:
 # --------------------------------------------------------------------------
 # Routes
 # --------------------------------------------------------------------------
-@router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
-def creer_devis(
-    donnees: DevisCreate,
-    db: Session = Depends(get_db),
-    utilisateur: Utilisateur = Depends(utilisateur_courant),
-):
-    """Crée un devis en brouillon ; l'auteur est l'utilisateur connecté."""
+def _assembler_devis(db: Session, donnees: DevisCreate) -> Devis:
+    """Contrôle les données d'un devis et construit l'objet Devis (non enregistré).
+    Sert à la création et à la modification d'un brouillon."""
     client = db.get(Client, donnees.code_client)
     if client is None:
         _refuser("Client inconnu")
@@ -163,7 +160,6 @@ def creer_devis(
 
     devis = Devis(
         statut="brouillon",
-        id_utilisateur=utilisateur.id_utilisateur,
         code_client=donnees.code_client,
         id_adresse_facturation=donnees.id_adresse_facturation,
         id_adresse_execution=donnees.id_adresse_execution,
@@ -220,8 +216,45 @@ def creer_devis(
     )
     if totaux["total_ht_net"] < 0:
         _refuser("La remise dépasse le total HT")
+    return devis
 
+
+@router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
+def creer_devis(
+    donnees: DevisCreate,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
+    """Crée un devis en brouillon ; l'auteur est l'utilisateur connecté."""
+    devis = _assembler_devis(db, donnees)
+    devis.id_utilisateur = utilisateur.id_utilisateur
     db.add(devis)
+    db.commit()
+    db.refresh(devis)
+    return _presenter(devis)
+
+
+@router.put("/devis/{id_document}", response_model=DevisRead, tags=["Devis"])
+def modifier_devis(id_document: int, donnees: DevisCreate, db: Session = Depends(get_db)):
+    """Remplace le contenu d'un devis encore en brouillon (les mêmes contrôles qu'à la création).
+    Le numéro, la date de création et l'auteur ne changent pas."""
+    devis = _devis_ou_404(db, id_document)
+    if devis.statut != "brouillon":
+        raise HTTPException(status_code=409, detail="Seul un brouillon peut être modifié")
+    nouveau = _assembler_devis(db, donnees)
+
+    for champ in (
+        "code_client", "id_adresse_facturation", "id_adresse_execution", "code_taux", "taux_remise",
+        "montant_remise", "exonere", "motif_exoneration", "duree_validite_jours",
+    ):
+        setattr(devis, champ, getattr(nouveau, champ))
+    for ancienne in list(devis.sections):
+        db.delete(ancienne)
+    db.flush()
+    db.expire(devis, ["sections"])
+    for section in list(nouveau.sections):
+        nouveau.sections.remove(section)
+        devis.sections.append(section)
     db.commit()
     db.refresh(devis)
     return _presenter(devis)

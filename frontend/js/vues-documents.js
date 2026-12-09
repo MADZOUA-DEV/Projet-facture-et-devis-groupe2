@@ -93,11 +93,18 @@ async function dessinerDevis() {
 Actions["devis-filtre"] = () => dessinerDevis().catch((e) => message(e.message, true));
 
 // ------------------------------------------------------ Création d'un devis
-Vues.devisNouveau = async (zone) => {
+Vues.devisNouveau = (zone) => formulaireDevis(zone, null);
+Vues.devisModifier = (zone, id) => formulaireDevis(zone, id);
+
+async function formulaireDevis(zone, id) {
   if (!peut("devis")) { zone.innerHTML = '<div class="boite-erreur">Votre rôle ne permet pas de créer un devis.</div>'; return; }
-  const [clients, taux, articles] = await Promise.all([
-    Api.get("/clients"), Api.get("/taux-tva"), Api.get("/articles"),
+  const [clients, taux, articles, existant] = await Promise.all([
+    Api.get("/clients"), Api.get("/taux-tva"), Api.get("/articles"), id ? Api.get("/devis/" + id) : null,
   ]);
+  if (existant && existant.statut !== "brouillon") {
+    zone.innerHTML = '<div class="boite-erreur">Seul un brouillon peut être modifié.</div>';
+    return;
+  }
   const parRef = {};
   articles.forEach((a) => { parRef[a.ref_article] = a; });
 
@@ -107,6 +114,28 @@ Vues.devisNouveau = async (zone) => {
     duree: "30", remise_type: "aucune", remise_val: "", exonere: false, motif: "",
     sections: [{ titre: "", lignes: [ligneVide()] }],
   };
+  if (existant) {   // modification : on pré-remplit le formulaire avec le brouillon
+    Object.assign(etat, {
+      code_client: existant.code_client,
+      id_adresse_facturation: String(existant.id_adresse_facturation),
+      id_adresse_execution: existant.id_adresse_execution ? String(existant.id_adresse_execution) : "",
+      code_taux: existant.code_taux,
+      duree: String(existant.duree_validite_jours),
+      remise_type: existant.taux_remise !== null ? "taux" : existant.montant_remise !== null ? "montant" : "aucune",
+      remise_val: String(nombre(existant.taux_remise !== null ? existant.taux_remise : existant.montant_remise)),
+      exonere: existant.exonere,
+      motif: existant.motif_exoneration || "",
+      sections: existant.sections.map((sec) => ({
+        titre: sec.titre_section,
+        lignes: sec.lignes.map((l) => ({
+          ref: l.ref_article, libelle: l.libelle_ligne, pu: String(nombre(l.pu_applique_ht)),
+          qte: String(nombre(l.quantite)), jours: l.nb_jours === null ? "" : String(l.nb_jours),
+          pers: l.nb_personnes === null ? "" : String(l.nb_personnes),
+        })),
+      })),
+    });
+    if (etat.remise_type === "aucune") etat.remise_val = "";
+  }
   const adresses = () => (clients.find((c) => c.code_client === etat.code_client) || {}).adresses || [];
   const natureDe = (l) => (parRef[l.ref] || {}).nature_article;
   const estimation = (l) => {
@@ -119,7 +148,7 @@ Vues.devisNouveau = async (zone) => {
   const dessiner = () => {
     const adr = adresses();
     zone.innerHTML = `
-      <div class="entete"><div><h1>Nouveau devis</h1>
+      <div class="entete"><div><h1>${existant ? "Modifier le brouillon n° " + esc(id) : "Nouveau devis"}</h1>
         <div class="discret">Enregistré en brouillon. Les montants officiels sont calculés par le serveur (au franc près).</div></div></div>
       <form id="form-devis">
         <div class="carte">
@@ -172,7 +201,7 @@ Vues.devisNouveau = async (zone) => {
           <button type="button" data-act="devis-ajouter-section">+ Ajouter une section</button>
           <div>Total HT estimé : <strong id="est-total">${fcfa(etat.sections.reduce((t, s) => t + s.lignes.reduce((u, l) => u + estimation(l), 0), 0))}</strong></div>
         </div>
-        <div class="pied-form"><a class="btn" href="#/devis">Annuler</a><button class="btn-principal" id="enregistrer-devis">Enregistrer le brouillon</button></div>
+        <div class="pied-form"><a class="btn" href="#/devis${existant ? "/" + esc(id) : ""}">Annuler</a><button class="btn-principal" id="enregistrer-devis">Enregistrer le brouillon</button></div>
       </form>`;
   };
 
@@ -257,15 +286,15 @@ Vues.devisNouveau = async (zone) => {
         sections,
       };
       const b = zone.querySelector("#enregistrer-devis");
-      const devis = await enCours(b, () => Api.post("/devis", corps));
-      message("Devis enregistré en brouillon");
+      const devis = await enCours(b, () => (existant ? Api.put("/devis/" + id, corps) : Api.post("/devis", corps)));
+      message(existant ? "Brouillon modifié" : "Devis enregistré en brouillon");
       location.hash = "#/devis/" + devis.id_document;
     } catch (err) {
       message(err.message, true);
     }
   };
   dessiner();
-};
+}
 
 // --------------------------------------------------------- Détail d'un devis
 Vues.devisDetail = async (zone, id) => {
@@ -275,6 +304,7 @@ Vues.devisDetail = async (zone, id) => {
   if (peut("devis")) {
     actions.push(bouton("devis-dupliquer", "Dupliquer", "", `data-id="${id}"`));
     if (d.statut === "brouillon") {
+      actions.push(`<a class="btn" href="#/devis/${id}/modifier">Modifier</a>`);
       actions.push(bouton("devis-statut", "Émettre (numéroter)", "btn-principal", `data-id="${id}" data-action="emettre"`));
       actions.push(bouton("devis-supprimer", "Supprimer", "btn-danger", `data-id="${id}"`));
     }
@@ -430,7 +460,7 @@ Vues.avoirsListe = async (zone) => {
 Vues.avoirDetail = async (zone, id) => {
   const a = await Api.get("/avoirs/" + id);
   const client = await blocClient(a);
-  const actions = [];
+  const actions = [bouton("pdf", "PDF", "", `data-chemin="/avoirs/${id}/pdf"`)];
   if (peut("avoirs") && a.statut === "brouillon") {
     actions.push(bouton("avoir-emettre", "Émettre (numéroter)", "btn-principal", `data-id="${id}"`));
     actions.push(bouton("avoir-supprimer", "Supprimer", "btn-danger", `data-id="${id}"`));

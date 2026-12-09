@@ -8,6 +8,7 @@ const ROUTES = [
   [/^#\/devis$/, "devisListe"],
   [/^#\/devis\/nouveau$/, "devisNouveau"],
   [/^#\/devis\/(\d+)$/, "devisDetail"],
+  [/^#\/devis\/(\d+)\/modifier$/, "devisModifier"],
   [/^#\/factures$/, "facturesListe"],
   [/^#\/factures\/(\d+)$/, "factureDetail"],
   [/^#\/avoirs$/, "avoirsListe"],

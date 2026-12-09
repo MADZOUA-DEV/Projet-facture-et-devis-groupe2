@@ -14,6 +14,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as pdfcanvas
 from reportlab.platypus import (
     BaseDocTemplate, Flowable, Frame, KeepTogether, NextPageTemplate,
@@ -31,10 +33,36 @@ GRIS = colors.HexColor("#555555")
 GRIS_CLAIR = colors.HexColor("#9A9A9A")
 
 LARGEUR, HAUTEUR = A4
-MARGE = 28.35
-LARGEUR_UTILE = LARGEUR - 2 * MARGE  # 542.6 pt
+MARGE = 42.52                       # 15 mm sur les quatre côtés
+LARGEUR_UTILE = LARGEUR - 2 * MARGE  # 510,2 pt
+HAUT_ENTETE = 106.2                 # hauteur du bandeau d'en-tête (1re page)
+BAS_CORPS = MARGE + 38              # le pied de page occupe l'espace au-dessus de la marge basse
 RACINE_PROJET = Path(__file__).resolve().parent.parent
 NBSP = "\u00a0"
+
+# --- Polices intégrées au PDF (Liberation Sans, licence libre, mêmes dimensions qu'Arial).
+# Si les fichiers de static/polices/ sont absents, on retombe sur Helvetica (non intégrée).
+def _enregistrer_polices():
+    dossier = RACINE_PROJET / "static" / "polices"
+    fichiers = {
+        "LiberationSans": "LiberationSans-Regular.ttf",
+        "LiberationSans-Bold": "LiberationSans-Bold.ttf",
+        "LiberationSans-Italic": "LiberationSans-Italic.ttf",
+        "LiberationSans-BoldItalic": "LiberationSans-BoldItalic.ttf",
+    }
+    try:
+        for nom, fichier in fichiers.items():
+            pdfmetrics.registerFont(TTFont(nom, str(dossier / fichier)))
+        pdfmetrics.registerFontFamily(
+            "LiberationSans", normal="LiberationSans", bold="LiberationSans-Bold",
+            italic="LiberationSans-Italic", boldItalic="LiberationSans-BoldItalic",
+        )
+        return "LiberationSans", "LiberationSans-Bold", "LiberationSans-Italic"
+    except Exception:
+        return "Helvetica", "Helvetica-Bold", "Helvetica-Oblique"
+
+
+FONT, FONT_B, FONT_I = _enregistrer_polices()
 
 
 # --------------------------------------------------------------------------
@@ -81,36 +109,36 @@ def _lignes(texte: Optional[str]) -> list:
 # Styles
 # --------------------------------------------------------------------------
 def _style(nom, **options) -> ParagraphStyle:
-    base = dict(fontName="Helvetica", fontSize=8.5, leading=11, textColor=colors.black)
+    base = dict(fontName=FONT, fontSize=8.5, leading=11, textColor=colors.black)
     base.update(options)
     return ParagraphStyle(nom, **base)
 
 
-S_TITRE = _style("titre", fontName="Helvetica-Bold", fontSize=26, leading=30,
+S_TITRE = _style("titre", fontName=FONT_B, fontSize=26, leading=30,
                  textColor=TITRE, leftIndent=4)
-S_ETIQUETTE = _style("etiquette", fontName="Helvetica-Bold", fontSize=10, leading=12)
-S_DATE = _style("date", fontName="Helvetica-Oblique", fontSize=8.5, textColor=GRIS, leftIndent=4)
-S_CASE_TITRE = _style("case_titre", fontName="Helvetica-Bold", fontSize=8.5, leading=11,
+S_ETIQUETTE = _style("etiquette", fontName=FONT_B, fontSize=10, leading=12)
+S_DATE = _style("date", fontName=FONT_I, fontSize=8.5, textColor=GRIS, leftIndent=4)
+S_CASE_TITRE = _style("case_titre", fontName=FONT_B, fontSize=8.5, leading=11,
                       spaceAfter=3)
 S_CASE = _style("case", fontSize=8, leading=11.5, textColor=GRIS)
-S_ENTETE = _style("entete", fontName="Helvetica-Bold", fontSize=9, textColor=colors.white,
+S_ENTETE = _style("entete", fontName=FONT_B, fontSize=9, textColor=colors.white,
                   alignment=1)
-S_COLONNE = _style("colonne", fontName="Helvetica-Bold", fontSize=8.5, alignment=1)
+S_COLONNE = _style("colonne", fontName=FONT_B, fontSize=8.5, alignment=1)
 S_CELLULE = _style("cellule", fontSize=8.5, leading=10.5)
 S_CENTRE = _style("centre", fontSize=8.5, leading=10.5, alignment=1)
 S_DROITE = _style("droite", fontSize=8.5, leading=10.5, alignment=2)
-S_SECTION = _style("section", fontName="Helvetica-Bold", fontSize=8.5, textColor=TITRE)
-S_ST = _style("st", fontName="Helvetica-Oblique", fontSize=8.5, alignment=2)
-S_ST_VAL = _style("st_val", fontName="Helvetica-Bold", fontSize=8.5, alignment=2)
+S_SECTION = _style("section", fontName=FONT_B, fontSize=8.5, textColor=TITRE)
+S_ST = _style("st", fontName=FONT_I, fontSize=8.5, alignment=2)
+S_ST_VAL = _style("st_val", fontName=FONT_B, fontSize=8.5, alignment=2)
 S_TOT_LIBELLE = _style("tot_libelle", fontSize=9, alignment=2)
-S_TOT_LIBELLE_G = _style("tot_libelle_g", fontName="Helvetica-Bold", fontSize=9, alignment=2)
+S_TOT_LIBELLE_G = _style("tot_libelle_g", fontName=FONT_B, fontSize=9, alignment=2)
 S_TOT_VALEUR = _style("tot_valeur", fontSize=9, alignment=2)
-S_TOT_VALEUR_G = _style("tot_valeur_g", fontName="Helvetica-Bold", fontSize=9, alignment=2)
-S_ARRETE = _style("arrete", fontName="Helvetica-Bold", fontSize=8.5, leading=11)
+S_TOT_VALEUR_G = _style("tot_valeur_g", fontName=FONT_B, fontSize=9, alignment=2)
+S_ARRETE = _style("arrete", fontName=FONT_B, fontSize=8.5, leading=11)
 S_LETTRES = _style("lettres", fontSize=9, leading=12)
-S_CONDITIONS = _style("conditions", fontName="Helvetica-Oblique", fontSize=8, leading=11,
+S_CONDITIONS = _style("conditions", fontName=FONT_I, fontSize=8, leading=11,
                       textColor=GRIS)
-S_DIRECTION = _style("direction", fontName="Helvetica-Bold", fontSize=9, alignment=1)
+S_DIRECTION = _style("direction", fontName=FONT_B, fontSize=9, alignment=1)
 
 
 # --------------------------------------------------------------------------
@@ -124,16 +152,16 @@ class SignatureCachet(Flowable):
         self.signature = chemin_signature
         self.cachet = chemin_cachet
         self.width = 120
-        self.height = 96
+        self.height = 78
         self.hAlign = "RIGHT"
 
     def draw(self):
         c = self.canv
         if self.cachet:
-            c.drawImage(self.cachet, 30, 0, width=76, height=76,
+            c.drawImage(self.cachet, 28, 0, width=62, height=62,
                         mask="auto", preserveAspectRatio=True)
         if self.signature:
-            c.drawImage(self.signature, 0, 32, width=104, height=60,
+            c.drawImage(self.signature, 0, 26, width=94, height=52,
                         mask="auto", preserveAspectRatio=True)
 
 
@@ -141,17 +169,17 @@ class SignatureCachet(Flowable):
 # Dessin de la page (en-tête, pied de page, filigrane)
 # --------------------------------------------------------------------------
 def _dessiner_entete(c, entreprise, logo):
-    haut = HAUTEUR - 27.8
-    bas = HAUTEUR - 134
+    haut = HAUTEUR - MARGE
+    bas = haut - HAUT_ENTETE
     c.setFillColor(FOND)
-    c.rect(MARGE, bas, LARGEUR_UTILE, haut - bas, stroke=0, fill=1)
+    c.rect(MARGE, bas, LARGEUR_UTILE, HAUT_ENTETE, stroke=0, fill=1)
     c.setFillColor(ORANGE)
-    c.rect(MARGE, bas, 5, haut - bas, stroke=0, fill=1)
+    c.rect(MARGE, bas, 5, HAUT_ENTETE, stroke=0, fill=1)
 
-    x = 44
+    x = MARGE + 16
     c.setFillColor(MARINE)
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(x, HAUTEUR - 47.5, entreprise.get("raison_sociale", ""))
+    c.setFont(FONT_B, 15)
+    c.drawString(x, haut - 19.7, entreprise.get("raison_sociale", ""))
 
     lignes = _lignes(entreprise.get("coordonnees"))
     identifiants = []
@@ -162,13 +190,13 @@ def _dessiner_entete(c, entreprise, logo):
     if identifiants:
         lignes.append("   |   ".join(identifiants))
 
-    y = HAUTEUR - 60.5
+    y = haut - 32.7
     for rang, ligne in enumerate(lignes):
         if rang == 0:  # 1re ligne : slogan, en italique
-            c.setFont("Helvetica-Oblique", 8.5)
+            c.setFont(FONT_I, 8.5)
             c.setFillColor(GRIS)
         else:
-            c.setFont("Helvetica", 8.5)
+            c.setFont(FONT, 8.5)
             c.setFillColor(colors.black)
         c.drawString(x, y, ligne)
         y -= 12.3
@@ -178,28 +206,50 @@ def _dessiner_entete(c, entreprise, logo):
                     mask="auto", preserveAspectRatio=True, anchor="e")
 
 
-def _dessiner_pied(c, entreprise, numero_page):
+def _dessiner_pied(c, entreprise):
+    """Pied de page placé au-dessus de la marge basse de 15 mm."""
     c.setStrokeColor(ORANGE)
     c.setLineWidth(1.3)
-    c.line(MARGE, 37, LARGEUR - MARGE, 37)
+    c.line(MARGE, MARGE + 30, LARGEUR - MARGE, MARGE + 30)
     morceaux = [entreprise.get("raison_sociale", "")] + _lignes(entreprise.get("coordonnees"))[1:]
     if entreprise.get("niu"):
         morceaux.append(f"NUI : {entreprise['niu']}")
     texte = " – ".join(m for m in morceaux if m)
-    c.setFont("Helvetica", 7.2)
+    c.setFont(FONT, 7.2)
     c.setFillColor(GRIS)
-    y = 27
-    for ligne in simpleSplit(texte, "Helvetica", 7.2, LARGEUR_UTILE - 40)[:2]:
+    y = MARGE + 19
+    for ligne in simpleSplit(texte, FONT, 7.2, LARGEUR_UTILE - 40)[:2]:
         c.drawCentredString(LARGEUR / 2, y, ligne)
         y -= 8.5
-    c.setFont("Helvetica", 7)
-    c.drawRightString(LARGEUR - MARGE, 16, str(numero_page))
+
+
+class _ToileNumerotee(pdfcanvas.Canvas):
+    """Ajoute « Page x / y » sur chaque page (le total n'est connu qu'à la fin)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("initialFontName", FONT)   # évite la police Helvetica non intégrée
+        super().__init__(*args, **kwargs)
+        self._etats = []
+
+    def showPage(self):
+        self._etats.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        total = len(self._etats)
+        for etat in self._etats:
+            self.__dict__.update(etat)
+            self.setFont(FONT, 7.5)
+            self.setFillColor(GRIS)
+            self.drawRightString(LARGEUR - MARGE, MARGE, f"Page {self._pageNumber} / {total}")
+            super().showPage()
+        super().save()
 
 
 def _dessiner_filigrane(c):
     c.saveState()
     c.setFillColor(colors.Color(0.88, 0.88, 0.88))
-    c.setFont("Helvetica-Bold", 90)
+    c.setFont(FONT_B, 90)
     c.translate(LARGEUR / 2, HAUTEUR / 2)
     c.rotate(45)
     c.drawCentredString(0, 0, "BROUILLON")
@@ -216,9 +266,8 @@ def _case_texte(titre, lignes):
 
 
 def _bloc_titre(type_document, doc):
-    est_facture = type_document == "facture"
-    titre = "Facture" if est_facture else "Devis"
-    etiquette = "Envoyée le :" if est_facture else "Émis le :"
+    titre = {"facture": "Facture", "avoir": "Avoir"}.get(type_document, "Devis")
+    etiquette = "Envoyée le :" if type_document == "facture" else "Émis le :"
     if doc.get("date_emission"):
         date_txt = Paragraph(_date(doc["date_emission"]), S_DATE)
     else:
@@ -240,10 +289,11 @@ def _bloc_titre(type_document, doc):
 
 def _bloc_infos(type_document, doc, entreprise, client, adresse):
     est_facture = type_document == "facture"
+    est_avoir = type_document == "avoir"
 
-    # --- Facture pour / Devis pour
+    # --- Facture pour / Devis pour / Avoir pour
     nom = client.get("nom_client", "")
-    if (client.get("type_client") or "").lower().startswith("entre"):
+    if (client.get("type_client") or "").lower() in ("morale",) or (client.get("type_client") or "").lower().startswith("entre"):
         lignes_client = [f"Entreprise : {nom}"]
     else:
         lignes_client = [f"Nom : {nom}"]
@@ -264,10 +314,16 @@ def _bloc_infos(type_document, doc, entreprise, client, adresse):
     lignes_payable = [f"Nom : {entreprise.get('raison_sociale', '')}"]
     if bp:
         lignes_payable.append("Adresse postale : " + re.sub(r"\s+", " ", bp.group(0)))
-    lignes_payable.append(f"Projet : {projet}")
+    if est_avoir:
+        lignes_payable.append(f"Motif : {doc.get('motif_avoir') or ''}")
+    else:
+        lignes_payable.append(f"Projet : {projet}")
 
     # --- Numéro et échéance
-    if est_facture:
+    if est_avoir:
+        etiquette_num, etiquette_date = "N° d'avoir :", "Facture annulée :"
+        valeur_date = doc.get("numero_facture") or ""
+    elif est_facture:
         etiquette_num, etiquette_date = "N° de facture :", "Date d'échéance :"
         valeur_date = _date(doc.get("date_echeance"))
     else:
@@ -279,9 +335,9 @@ def _bloc_infos(type_document, doc, entreprise, client, adresse):
             valeur_date = f"{duree} jours" if duree else ""
 
     donnees = [
-        [_case_texte("Facture pour :" if est_facture else "Devis pour :", lignes_client),
+        [_case_texte({"facture": "Facture pour :", "avoir": "Avoir pour :"}.get(type_document, "Devis pour :"), lignes_client),
          _case_texte("Payable à :" if est_facture else "Émetteur :", lignes_payable),
-         _case_texte(etiquette_num, [doc.get("numero", "")])],
+         _case_texte(etiquette_num, [doc.get("numero") or "Brouillon"])],
         ["", "", _case_texte(etiquette_date, [valeur_date])],
     ]
     largeurs = [LARGEUR_UTILE * 0.356, LARGEUR_UTILE * 0.362, LARGEUR_UTILE * 0.282]
@@ -310,10 +366,10 @@ def _qte_et_prix(ligne):
 
 
 def _tableau_recapitulatif(doc):
-    largeurs = [35, 255, 60, 86, LARGEUR_UTILE - 436]
+    largeurs = [28, 212, 58, 38, 80, LARGEUR_UTILE - 416]
     lignes = [
-        [Paragraph("RÉCAPITULATIF", S_ENTETE), "", "", "", ""],
-        [Paragraph(t, S_COLONNE) for t in ("N°", "Désignation", "Qté", "Prix unitaire", "Prix total")],
+        [Paragraph("RÉCAPITULATIF", S_ENTETE), "", "", "", "", ""],
+        [Paragraph(t, S_COLONNE) for t in ("N°", "Désignation", "Qté", "Unité", "Prix unitaire", "Prix total")],
     ]
     style = [
         ("SPAN", (0, 0), (-1, 0)),
@@ -332,7 +388,7 @@ def _tableau_recapitulatif(doc):
     for section in doc["sections"]:
         if plusieurs_sections:
             rang = len(lignes)
-            lignes.append([Paragraph(_echapper(section["titre_section"]), S_SECTION), "", "", "", ""])
+            lignes.append([Paragraph(_echapper(section["titre_section"]), S_SECTION), "", "", "", "", ""])
             style += [("SPAN", (0, rang), (-1, rang)), ("BACKGROUND", (0, rang), (-1, rang), FOND)]
         for ligne in section["lignes"]:
             numero += 1
@@ -340,6 +396,7 @@ def _tableau_recapitulatif(doc):
                 Paragraph(str(numero), S_CENTRE),
                 Paragraph(_echapper(ligne["libelle_ligne"]), S_CELLULE),
                 Paragraph(_echapper(_qte_et_prix(ligne)), S_CENTRE),
+                Paragraph(_echapper(ligne.get("unite") or ""), S_CENTRE),
                 Paragraph(_montant(ligne["pu_applique_ht"]), S_DROITE),
                 Paragraph(_montant(ligne["total_ligne_ht"]), S_DROITE),
             ])
@@ -347,9 +404,9 @@ def _tableau_recapitulatif(doc):
             rang = len(lignes)
             lignes.append([
                 Paragraph(f"Sous-total : {_echapper(section['titre_section'])}", S_ST),
-                "", "", "", Paragraph(_montant(section["sous_total_ht"]), S_ST_VAL),
+                "", "", "", "", Paragraph(_montant(section["sous_total_ht"]), S_ST_VAL),
             ])
-            style.append(("SPAN", (0, rang), (3, rang)))
+            style.append(("SPAN", (0, rang), (4, rang)))
     t = Table(lignes, colWidths=largeurs, repeatRows=2)
     t.setStyle(TableStyle(style))
     return t
@@ -389,8 +446,9 @@ def _tableau_totaux(doc):
 
 
 def generer_pdf(type_document: str, doc: dict, entreprise: dict, client: dict, adresse: dict) -> bytes:
-    """Retourne le PDF d'un devis (type_document='devis') ou d'une facture ('facture')."""
+    """Retourne le PDF d'un devis ('devis'), d'une facture ('facture') ou d'un avoir ('avoir')."""
     est_facture = type_document == "facture"
+    est_avoir = type_document == "avoir"
     logo = _chemin_image(entreprise.get("logo"))
     signature = _chemin_image(entreprise.get("signature"))
     cachet = _chemin_image(entreprise.get("cachet"))
@@ -399,18 +457,20 @@ def generer_pdf(type_document: str, doc: dict, entreprise: dict, client: dict, a
     # --- Contenu
     histoire = [
         _bloc_titre(type_document, doc),
-        Spacer(1, 10),
+        Spacer(1, 8),
         _bloc_infos(type_document, doc, entreprise, client, adresse),
-        Spacer(1, 16),
+        Spacer(1, 10),
         _tableau_recapitulatif(doc),
         _tableau_totaux(doc),
-        Spacer(1, 14),
+        Spacer(1, 8),
     ]
 
     mots = montant_en_lettres(doc["total_ttc"])
     mots = mots[0].upper() + mots[1:] + "."
-    libelle_arrete = ("Arrêtée la présente facture à la somme de :" if est_facture
-                      else "Arrêté le présent devis à la somme de :")
+    libelle_arrete = {
+        "facture": "Arrêtée la présente facture à la somme de :",
+        "avoir": "Arrêté le présent avoir à la somme de :",
+    }.get(type_document, "Arrêté le présent devis à la somme de :")
     fin = [
         Paragraph(libelle_arrete, S_ARRETE),
         Spacer(1, 3),
@@ -438,35 +498,35 @@ def generer_pdf(type_document: str, doc: dict, entreprise: dict, client: dict, a
 
     # --- Document à deux modèles de page (la 1re porte l'en-tête)
     tampon = io.BytesIO()
-    numero = doc.get("numero", "")
-    titre_document = f"{'Facture' if est_facture else 'Devis'} {numero}"
+    numero = doc.get("numero") or "Brouillon"
+    titre_document = f"{ {'facture': 'Facture', 'avoir': 'Avoir'}.get(type_document, 'Devis') } {numero}"
 
     def sur_premiere_page(c, d):
         if brouillon:
             _dessiner_filigrane(c)
         _dessiner_entete(c, entreprise, logo)
-        _dessiner_pied(c, entreprise, c.getPageNumber())
+        _dessiner_pied(c, entreprise)
 
     def sur_pages_suivantes(c, d):
         if brouillon:
             _dessiner_filigrane(c)
-        c.setFont("Helvetica", 8.5)
+        c.setFont(FONT, 8.5)
         c.setFillColor(GRIS)
-        c.drawString(MARGE, HAUTEUR - 30, f"{titre_document} (suite)")
-        _dessiner_pied(c, entreprise, c.getPageNumber())
+        c.drawString(MARGE, HAUTEUR - MARGE - 8, f"{titre_document} (suite)")
+        _dessiner_pied(c, entreprise)
 
     document = BaseDocTemplate(
         tampon, pagesize=A4, title=titre_document, author=entreprise.get("raison_sociale", ""),
-        leftMargin=MARGE, rightMargin=MARGE, topMargin=40, bottomMargin=48,
+        leftMargin=MARGE, rightMargin=MARGE, topMargin=MARGE, bottomMargin=MARGE,
     )
-    cadre_1 = Frame(MARGE, 48, LARGEUR_UTILE, HAUTEUR - 48 - 150, id="premiere",
+    cadre_1 = Frame(MARGE, BAS_CORPS, LARGEUR_UTILE, HAUTEUR - MARGE - HAUT_ENTETE - 14 - BAS_CORPS, id="premiere",
                     leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
-    cadre_2 = Frame(MARGE, 48, LARGEUR_UTILE, HAUTEUR - 48 - 45, id="suite",
+    cadre_2 = Frame(MARGE, BAS_CORPS, LARGEUR_UTILE, HAUTEUR - MARGE - 24 - BAS_CORPS, id="suite",
                     leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     document.addPageTemplates([
         PageTemplate(id="premiere", frames=[cadre_1], onPage=sur_premiere_page),
         PageTemplate(id="suite", frames=[cadre_2], onPage=sur_pages_suivantes),
     ])
     histoire.insert(0, NextPageTemplate("suite"))
-    document.build(histoire)
+    document.build(histoire, canvasmaker=_ToileNumerotee)
     return tampon.getvalue()

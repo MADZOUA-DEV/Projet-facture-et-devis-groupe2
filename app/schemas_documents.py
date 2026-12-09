@@ -41,6 +41,7 @@ class LigneRead(BaseModel):
     libelle_ligne: str
     ref_article: str
     type_ligne: str  # "fourniture" ou "main_oeuvre"
+    unite: Optional[str] = None
     quantite: Decimal
     nb_jours: Optional[int] = None
     nb_personnes: Optional[int] = None

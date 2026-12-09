@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Adresse, Client, Entreprise
 from app.pdf import generer_pdf
+from app.routes.avoirs import _avoir_ou_404, _presenter_avoir
 from app.routes.documents import _devis_ou_404, _presenter
 from app.routes.factures import _facture_ou_404, _presenter_facture
 
@@ -42,7 +43,7 @@ def _reponse_pdf(db: Session, type_document: str, document, donnees: dict) -> Re
     return Response(
         content=contenu,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{document.numero}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="{document.numero or "brouillon-" + str(document.id_document)}.pdf"'},
     )
 
 
@@ -56,3 +57,9 @@ def pdf_devis(id_document: int, db: Session = Depends(get_db)):
 def pdf_facture(id_document: int, db: Session = Depends(get_db)):
     facture = _facture_ou_404(db, id_document)
     return _reponse_pdf(db, "facture", facture, _presenter_facture(facture))
+
+
+@router.get("/avoirs/{id_document}/pdf", tags=["PDF"])
+def pdf_avoir(id_document: int, db: Session = Depends(get_db)):
+    avoir = _avoir_ou_404(db, id_document)
+    return _reponse_pdf(db, "avoir", avoir, _presenter_avoir(db, avoir))
