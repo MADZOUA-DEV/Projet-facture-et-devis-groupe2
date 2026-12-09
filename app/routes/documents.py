@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.calculs import arrondir as _arrondir
 from app.calculs import calculer_totaux, est_main_oeuvre, montant_ligne
+from app.auth import utilisateur_courant
 from app.database import get_db
 from app.models import (
     Adresse, Article, Client, Devis, Document, Facture,
@@ -131,11 +132,12 @@ def _devis_ou_404(db: Session, id_document: int) -> Devis:
 # Routes
 # --------------------------------------------------------------------------
 @router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
-def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
-    utilisateur = db.get(Utilisateur, donnees.id_utilisateur)
-    if utilisateur is None or not utilisateur.actif:
-        _refuser("Utilisateur inconnu ou inactif")
-
+def creer_devis(
+    donnees: DevisCreate,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
+    """Crée un devis en brouillon ; l'auteur est l'utilisateur connecté."""
     client = db.get(Client, donnees.code_client)
     if client is None:
         _refuser("Client inconnu")
@@ -161,7 +163,7 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
 
     devis = Devis(
         statut="brouillon",
-        id_utilisateur=donnees.id_utilisateur,
+        id_utilisateur=utilisateur.id_utilisateur,
         code_client=donnees.code_client,
         id_adresse_facturation=donnees.id_adresse_facturation,
         id_adresse_execution=donnees.id_adresse_execution,

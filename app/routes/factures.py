@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.auth import utilisateur_courant
 from app.database import get_db
 from app.models import Facture, Ligne, Reglement, Section, Utilisateur
 from app.routes.documents import (
@@ -30,7 +31,6 @@ router = APIRouter()
 # Schémas
 # --------------------------------------------------------------------------
 class ConversionDevis(BaseModel):
-    id_utilisateur: int  # provisoire : viendra de la connexion
     delai_paiement_jours: int = Field(default=30, ge=0)
 
 
@@ -128,7 +128,12 @@ def _facture_ou_404(db: Session, id_document: int) -> Facture:
     status_code=201,
     tags=["Devis"],
 )
-def convertir_devis(id_document: int, donnees: ConversionDevis, db: Session = Depends(get_db)):
+def convertir_devis(
+    id_document: int,
+    donnees: ConversionDevis,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
     """Crée une facture (brouillon) à partir d'un devis accepté."""
     devis = _devis_ou_404(db, id_document)
     if devis.statut != "accepte":
@@ -139,13 +144,10 @@ def convertir_devis(id_document: int, donnees: ConversionDevis, db: Session = De
     if db.query(Facture).filter(Facture.id_devis == id_document).first() is not None:
         raise HTTPException(status_code=409, detail="Ce devis a déjà été converti en facture")
 
-    utilisateur = db.get(Utilisateur, donnees.id_utilisateur)
-    if utilisateur is None or not utilisateur.actif:
-        _refuser("Utilisateur inconnu ou inactif")
 
     facture = Facture(
         statut="brouillon",
-        id_utilisateur=donnees.id_utilisateur,
+        id_utilisateur=utilisateur.id_utilisateur,
         code_client=devis.code_client,
         id_adresse_facturation=devis.id_adresse_facturation,
         id_adresse_execution=devis.id_adresse_execution,

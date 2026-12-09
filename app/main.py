@@ -1,16 +1,32 @@
 """Point d'entrée de l'API : on lance le serveur avec
     python -m uvicorn app.main:app --reload
 """
-from fastapi import FastAPI, Request
+import os
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
+from app.auth import verifier_acces
 from app.routes import (
-    avoirs, clients, documents, entreprise, factures, pdf, references, utilisateurs,
+    auth, avoirs, clients, documents, entreprise, factures, journal, pdf, references, utilisateurs,
 )
 
-app = FastAPI(title="Factures et devis", version="0.2.0")
+# Toute l'application exige un jeton valide (sauf /auth/login et /) : voir app/auth.py
+app = FastAPI(title="Factures et devis", version="0.3.0", dependencies=[Depends(verifier_acces)])
 
+# Adresses des interfaces autorisées à appeler l'API depuis un navigateur
+origines = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origines,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router)
 app.include_router(references.router)
 app.include_router(clients.router)
 app.include_router(utilisateurs.router)
@@ -19,6 +35,7 @@ app.include_router(factures.router)
 app.include_router(avoirs.router)
 app.include_router(entreprise.router)
 app.include_router(pdf.router)
+app.include_router(journal.router)
 
 
 @app.exception_handler(DBAPIError)
@@ -38,7 +55,7 @@ async def erreur_base_de_donnees(request: Request, exc: DBAPIError):
         statut, detail = 409, f"Doublon refusé par la base (contrainte {contrainte})"
     elif code == "23503":  # FOREIGN KEY
         statut, detail = 409, f"Référence invalide ou élément encore utilisé (contrainte {contrainte})"
-    elif code == "P0001":  # RAISE EXCEPTION d'un déclencheur
+    elif code == "P0001":  # RAISE EXCEPTION d'un déclencheur ou d'une fonction
         statut, detail = 409, message or "Opération refusée par la base"
     else:
         statut, detail = 500, "Erreur de base de données"

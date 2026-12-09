@@ -23,7 +23,6 @@ class SectionCreate(BaseModel):
 
 
 class DevisCreate(BaseModel):
-    id_utilisateur: int  # ETABLIR (provisoire : viendra de la connexion)
     code_client: str  # CONCERNER
     id_adresse_facturation: int  # FACTURER A
     id_adresse_execution: Optional[int] = None  # EXECUTER A (facultative)

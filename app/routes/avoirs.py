@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.auth import utilisateur_courant
 from app.database import get_db
 from app.models import Avoir, Facture, Ligne, Section, Utilisateur
 from app.routes.documents import _refuser, _sections_presentees, _totaux
@@ -27,7 +28,6 @@ router = APIRouter()
 # Schémas
 # --------------------------------------------------------------------------
 class AvoirCreate(BaseModel):
-    id_utilisateur: int  # provisoire : viendra de la connexion
     motif_avoir: str = Field(min_length=3)
 
 
@@ -104,7 +104,12 @@ def _avoir_ou_404(db: Session, id_document: int) -> Avoir:
     status_code=201,
     tags=["Avoirs"],
 )
-def creer_avoir(id_document: int, donnees: AvoirCreate, db: Session = Depends(get_db)):
+def creer_avoir(
+    id_document: int,
+    donnees: AvoirCreate,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
     """Crée un avoir (brouillon) qui annule en totalité une facture émise."""
     facture = _facture_ou_404(db, id_document)
     if facture.statut not in ("emise", "partiellement_payee", "payee"):
@@ -115,13 +120,10 @@ def creer_avoir(id_document: int, donnees: AvoirCreate, db: Session = Depends(ge
     if db.query(Avoir).filter(Avoir.id_facture == id_document).first() is not None:
         raise HTTPException(status_code=409, detail="Cette facture a déjà un avoir")
 
-    utilisateur = db.get(Utilisateur, donnees.id_utilisateur)
-    if utilisateur is None or not utilisateur.actif:
-        _refuser("Utilisateur inconnu ou inactif")
 
     avoir = Avoir(
         statut="brouillon",
-        id_utilisateur=donnees.id_utilisateur,
+        id_utilisateur=utilisateur.id_utilisateur,
         code_client=facture.code_client,
         id_adresse_facturation=facture.id_adresse_facturation,
         id_adresse_execution=facture.id_adresse_execution,

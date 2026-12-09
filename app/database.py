@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 
 from app.models import Base
@@ -23,6 +23,18 @@ if not DATABASE_URL:
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
+
+
+@event.listens_for(SessionLocal, "after_begin")
+def _transmettre_utilisateur(session, transaction, connection):
+    """À chaque nouvelle transaction, indique à PostgreSQL qui agit : les déclencheurs
+    du journal d'audit (script 02) lisent ce réglage."""
+    id_utilisateur = session.info.get("id_utilisateur")
+    if id_utilisateur is not None:
+        connection.execute(
+            text("SELECT set_config('app.id_utilisateur', :uid, true)"),
+            {"uid": str(id_utilisateur)},
+        )
 
 
 def creer_tables() -> None:
