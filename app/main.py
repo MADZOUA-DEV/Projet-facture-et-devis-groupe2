@@ -2,9 +2,11 @@
     python -m uvicorn app.main:app --reload
 """
 import os
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
@@ -15,7 +17,7 @@ from app.routes import (
 )
 
 # Toute l'application exige un jeton valide (sauf /auth/login et /) : voir app/auth.py
-app = FastAPI(title="Factures et devis", version="0.4.0", dependencies=[Depends(verifier_acces)])
+app = FastAPI(title="Factures et devis", version="0.5.0", dependencies=[Depends(verifier_acces)])
 
 # Adresses des interfaces autorisées à appeler l'API depuis un navigateur
 origines = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if o.strip()]
@@ -68,3 +70,10 @@ async def erreur_base_de_donnees(request: Request, exc: DBAPIError):
 @app.get("/", tags=["Accueil"])
 def accueil():
     return {"message": "Le back end fonctionne"}
+
+
+# Interface web (HTML/CSS/JavaScript) servie par le même serveur : http://127.0.0.1:8000/interface/
+# Les fichiers sont publics (ils ne contiennent aucune donnée) ; les données, elles, exigent le jeton.
+DOSSIER_INTERFACE = Path(__file__).resolve().parent.parent / "frontend"
+if DOSSIER_INTERFACE.is_dir():
+    app.mount("/interface", StaticFiles(directory=str(DOSSIER_INTERFACE), html=True), name="interface")
