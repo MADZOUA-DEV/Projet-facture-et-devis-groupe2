@@ -1,7 +1,13 @@
+
 __pycache__/
-.venv/
+.DS_Store
 .env
+.venv/
 *.db
+*.pyc
+# Environnement et fichiers générés
+# Secrets : ne jamais publier
+sauvegardes/
 static/cachet.png
 static/signature.png
-sauvegardes/
+venv/
