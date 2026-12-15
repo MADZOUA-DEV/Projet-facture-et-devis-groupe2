@@ -1,0 +1,51 @@
+# Version « images prêtes » : rien à construire, tout est téléchargé déjà fabriqué.
+# Utilisation (le fichier .env doit exister, voir lancer.command / lancer.bat) :
+#   docker compose -f docker-compose.release.yml up -d
+# IMAGES_PREFIXE : adresse des images publiées par GitHub (en minuscules).
+# À adapter si votre dépôt s'appelle autrement, dans .env :  IMAGES_PREFIXE=ghcr.io/compte/depot
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bd_proprietaire
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?Renseignez OWNER_DB_PASSWORD dans .env}
+      POSTGRES_DB: factures_devis
+    volumes:
+      - donnees_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bd_proprietaire -d factures_devis"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  init:
+    image: ${IMAGES_PREFIXE:-ghcr.io/madzoua-dev/projet-facture-et-devis-groupe2}-init:${IMAGES_VERSION:-latest}
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Renseignez APP_DB_PASSWORD dans .env}
+      LECTURE_DB_PASSWORD: ${LECTURE_DB_PASSWORD:?Renseignez LECTURE_DB_PASSWORD dans .env}
+      CHARGER_DEMO: ${CHARGER_DEMO:-0}
+
+  app:
+    image: ${IMAGES_PREFIXE:-ghcr.io/madzoua-dev/projet-facture-et-devis-groupe2}-app:${IMAGES_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+psycopg2://app_factures:${APP_DB_PASSWORD}@db:5432/factures_devis
+      SECRET_KEY: ${SECRET_KEY:?Renseignez SECRET_KEY dans .env (32 caractères minimum)}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
+      ADMIN_NOM: ${ADMIN_NOM:-Administrateur}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  donnees_pg:
