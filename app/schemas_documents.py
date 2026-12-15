@@ -23,7 +23,6 @@ class SectionCreate(BaseModel):
 
 
 class DevisCreate(BaseModel):
-    id_utilisateur: int  # ETABLIR (provisoire : viendra de la connexion)
     code_client: str  # CONCERNER
     id_adresse_facturation: int  # FACTURER A
     id_adresse_execution: Optional[int] = None  # EXECUTER A (facultative)
@@ -42,6 +41,7 @@ class LigneRead(BaseModel):
     libelle_ligne: str
     ref_article: str
     type_ligne: str  # "fourniture" ou "main_oeuvre"
+    unite: Optional[str] = None
     quantite: Decimal
     nb_jours: Optional[int] = None
     nb_personnes: Optional[int] = None
@@ -58,7 +58,7 @@ class SectionRead(BaseModel):
 
 class DevisRead(BaseModel):
     id_document: int
-    numero: str
+    numero: Optional[str] = None  # NULL tant que le devis est un brouillon
     type_document: str
     date_creation: date
     date_emission: Optional[date] = None

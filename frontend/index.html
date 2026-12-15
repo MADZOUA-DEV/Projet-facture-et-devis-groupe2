@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factures et devis</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Tout le contenu est construit par js/app.js dans cette zone -->
+  <div id="racine"></div>
+
+  <!-- Fenêtre modale (formulaires) -->
+  <div id="modal" class="modal cache">
+    <div class="modal-boite" id="modal-boite">
+      <div class="modal-tete">
+        <h2 id="modal-titre"></h2>
+        <button type="button" class="btn-icone" data-act="fermer-modal" aria-label="Fermer">×</button>
+      </div>
+      <div class="modal-corps" id="modal-corps"></div>
+    </div>
+  </div>
+
+  <!-- Messages courts -->
+  <div id="messages" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/vues-donnees.js"></script>
+  <script src="js/vues-documents.js"></script>
+  <script src="js/vues-admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

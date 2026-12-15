@@ -8,19 +8,22 @@ Les règles de calcul (au franc près) sont dans app/calculs.py :
 Un article est de la « main-d'oeuvre » si sa nature contient « main »
 (par exemple « main_oeuvre ») ; sinon, c'est une fourniture.
 
-Cycle de vie d'un devis : brouillon -> emis -> accepte (ou refuse).
+Cycle de vie d'un devis : brouillon -> envoye -> accepte (ou refuse, expire).
+Le numéro est attribué à l'émission par la fonction SQL emettre_document().
 Seul un brouillon peut être supprimé ; un devis accepté peut être converti en
 facture (voir factures.py).
 """
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.calculs import arrondir as _arrondir
 from app.calculs import calculer_totaux, est_main_oeuvre, montant_ligne
+from app.auth import utilisateur_courant
 from app.database import get_db
 from app.models import (
     Adresse, Article, Client, Devis, Document, Facture,
@@ -59,14 +62,6 @@ def _totaux(document) -> dict:
     )
 
 
-def _numero_suivant(db: Session, prefixe: str) -> str:
-    """Numéro de la forme DEV-2026-001 (la suite repart à 1 chaque année)."""
-    debut = f"{prefixe}-{date.today().year}-"
-    existants = db.query(Document.numero).filter(Document.numero.like(f"{debut}%")).all()
-    suites = [int(n[0][len(debut):]) for n in existants if n[0][len(debut):].isdigit()]
-    return f"{debut}{(max(suites) if suites else 0) + 1:03d}"
-
-
 # --------------------------------------------------------------------------
 # Présentation
 # --------------------------------------------------------------------------
@@ -84,6 +79,7 @@ def _sections_presentees(document) -> list:
                 "libelle_ligne": l.libelle_ligne,
                 "ref_article": l.ref_article,
                 "type_ligne": "main_oeuvre" if est_main_oeuvre(l.article.nature_article) else "fourniture",
+                "unite": l.article.code_unite,
                 "quantite": l.quantite,
                 "nb_jours": l.nb_jours,
                 "nb_personnes": l.nb_personnes,
@@ -136,12 +132,9 @@ def _devis_ou_404(db: Session, id_document: int) -> Devis:
 # --------------------------------------------------------------------------
 # Routes
 # --------------------------------------------------------------------------
-@router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
-def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
-    utilisateur = db.get(Utilisateur, donnees.id_utilisateur)
-    if utilisateur is None or not utilisateur.actif:
-        _refuser("Utilisateur inconnu ou inactif")
-
+def _assembler_devis(db: Session, donnees: DevisCreate) -> Devis:
+    """Contrôle les données d'un devis et construit l'objet Devis (non enregistré).
+    Sert à la création et à la modification d'un brouillon."""
     client = db.get(Client, donnees.code_client)
     if client is None:
         _refuser("Client inconnu")
@@ -166,9 +159,7 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
         _refuser("Indiquez soit un taux de remise, soit un montant de remise")
 
     devis = Devis(
-        numero=_numero_suivant(db, "DEV"),
         statut="brouillon",
-        id_utilisateur=donnees.id_utilisateur,
         code_client=donnees.code_client,
         id_adresse_facturation=donnees.id_adresse_facturation,
         id_adresse_execution=donnees.id_adresse_execution,
@@ -225,17 +216,84 @@ def creer_devis(donnees: DevisCreate, db: Session = Depends(get_db)):
     )
     if totaux["total_ht_net"] < 0:
         _refuser("La remise dépasse le total HT")
+    return devis
 
+
+@router.post("/devis", response_model=DevisRead, status_code=201, tags=["Devis"])
+def creer_devis(
+    donnees: DevisCreate,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
+    """Crée un devis en brouillon ; l'auteur est l'utilisateur connecté."""
+    devis = _assembler_devis(db, donnees)
+    devis.id_utilisateur = utilisateur.id_utilisateur
     db.add(devis)
     db.commit()
     db.refresh(devis)
     return _presenter(devis)
 
 
+@router.put("/devis/{id_document}", response_model=DevisRead, tags=["Devis"])
+def modifier_devis(id_document: int, donnees: DevisCreate, db: Session = Depends(get_db)):
+    """Remplace le contenu d'un devis encore en brouillon (les mêmes contrôles qu'à la création).
+    Le numéro, la date de création et l'auteur ne changent pas."""
+    devis = _devis_ou_404(db, id_document)
+    if devis.statut != "brouillon":
+        raise HTTPException(status_code=409, detail="Seul un brouillon peut être modifié")
+    nouveau = _assembler_devis(db, donnees)
+
+    for champ in (
+        "code_client", "id_adresse_facturation", "id_adresse_execution", "code_taux", "taux_remise",
+        "montant_remise", "exonere", "motif_exoneration", "duree_validite_jours",
+    ):
+        setattr(devis, champ, getattr(nouveau, champ))
+    for ancienne in list(devis.sections):
+        db.delete(ancienne)
+    db.flush()
+    db.expire(devis, ["sections"])
+    for section in list(nouveau.sections):
+        nouveau.sections.remove(section)
+        devis.sections.append(section)
+    db.commit()
+    db.refresh(devis)
+    return _presenter(devis)
+
+
+def expirer_devis_en_retard(db: Session) -> int:
+    """Passe à « expire » les devis envoyés dont la durée de validité est dépassée.
+    Retourne le nombre de devis modifiés."""
+    modifies = 0
+    for d in db.query(Devis).filter(Devis.statut == "envoye").all():
+        if d.date_emission and d.date_emission + timedelta(days=d.duree_validite_jours) < date.today():
+            d.statut = "expire"
+            modifies += 1
+    if modifies:
+        db.commit()
+    return modifies
+
+
 @router.get("/devis", response_model=List[DevisRead], tags=["Devis"])
-def lister_devis(db: Session = Depends(get_db)):
-    devis = db.query(Devis).order_by(Devis.id_document.desc()).all()
-    return [_presenter(d) for d in devis]
+def lister_devis(
+    statut: Optional[str] = None,
+    code_client: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Liste des devis, filtrable par statut et par client.
+    Les devis dont la validité est dépassée passent d'abord à « expire »."""
+    expirer_devis_en_retard(db)
+    requete = db.query(Devis)
+    if statut:
+        requete = requete.filter(Devis.statut == statut)
+    if code_client:
+        requete = requete.filter(Devis.code_client == code_client)
+    return [_presenter(d) for d in requete.order_by(Devis.id_document.desc()).all()]
+
+
+@router.post("/devis/expirer", tags=["Devis"])
+def expirer_devis(db: Session = Depends(get_db)):
+    """Force le contrôle de validité (le contrôle se fait aussi à chaque liste)."""
+    return {"devis_expires": expirer_devis_en_retard(db)}
 
 
 @router.get("/devis/{id_document}", response_model=DevisRead, tags=["Devis"])
@@ -274,17 +332,63 @@ def _changer_statut(db: Session, id_document: int, requis: str, nouveau: str, da
 
 @router.post("/devis/{id_document}/emettre", response_model=DevisRead, tags=["Devis"])
 def emettre_devis(id_document: int, db: Session = Depends(get_db)):
-    """Brouillon -> émis (fixe la date d'émission)."""
-    return _changer_statut(db, id_document, "brouillon", "emis", datee=True)
+    """Brouillon -> envoyé : la base attribue le numéro définitif (EBD-05)."""
+    _devis_ou_404(db, id_document)
+    db.execute(text("SELECT emettre_document(:id)"), {"id": id_document})
+    db.commit()
+    devis = _devis_ou_404(db, id_document)
+    db.refresh(devis)
+    return _presenter(devis)
 
 
 @router.post("/devis/{id_document}/accepter", response_model=DevisRead, tags=["Devis"])
 def accepter_devis(id_document: int, db: Session = Depends(get_db)):
     """Émis -> accepté par le client."""
-    return _changer_statut(db, id_document, "emis", "accepte")
+    return _changer_statut(db, id_document, "envoye", "accepte")
 
 
 @router.post("/devis/{id_document}/refuser", response_model=DevisRead, tags=["Devis"])
 def refuser_devis(id_document: int, db: Session = Depends(get_db)):
     """Émis -> refusé par le client."""
-    return _changer_statut(db, id_document, "emis", "refuse")
+    return _changer_statut(db, id_document, "envoye", "refuse")
+
+
+@router.post("/devis/{id_document}/dupliquer", response_model=DevisRead, status_code=201, tags=["Devis"])
+def dupliquer_devis(
+    id_document: int,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(utilisateur_courant),
+):
+    """Copie un devis (en brouillon, sans numéro) : client, adresses, remise,
+    sections et lignes. Les prix sont ceux du devis d'origine."""
+    source = _devis_ou_404(db, id_document)
+    copie = Devis(
+        statut="brouillon",
+        id_utilisateur=utilisateur.id_utilisateur,
+        code_client=source.code_client,
+        id_adresse_facturation=source.id_adresse_facturation,
+        id_adresse_execution=source.id_adresse_execution,
+        code_taux=source.code_taux,
+        taux_remise=source.taux_remise,
+        montant_remise=source.montant_remise,
+        exonere=source.exonere,
+        motif_exoneration=source.motif_exoneration,
+        duree_validite_jours=source.duree_validite_jours,
+    )
+    for s in sorted(source.sections, key=lambda x: x.num_section):
+        section = Section(num_section=s.num_section, titre_section=s.titre_section)
+        for l in sorted(s.lignes, key=lambda x: x.num_ligne):
+            section.lignes.append(Ligne(
+                num_ligne=l.num_ligne,
+                libelle_ligne=l.libelle_ligne,
+                ref_article=l.ref_article,
+                quantite=l.quantite,
+                nb_jours=l.nb_jours,
+                nb_personnes=l.nb_personnes,
+                pu_applique_ht=l.pu_applique_ht,
+            ))
+        copie.sections.append(section)
+    db.add(copie)
+    db.commit()
+    db.refresh(copie)
+    return _presenter(copie)

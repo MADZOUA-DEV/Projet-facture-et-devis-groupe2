@@ -1,0 +1,171 @@
+ setseed 
+---------
+ 
+(1 row)
+
+SELECT 300000
+ANALYZE
+=== Index 1 : AVANT (sans index) ===
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=5670.04..5670.05 rows=1 width=32) (actual time=14.690..14.691 rows=1.00 loops=1)
+   Buffers: local read=1920 written=1015
+   ->  Seq Scan on bench_reglements  (cost=0.00..5670.00 rows=15 width=6) (actual time=2.377..14.683 rows=15.00 loops=1)
+         Filter: (id_facture = 4242)
+         Rows Removed by Filter: 299985
+         Buffers: local read=1920 written=1015
+ Planning:
+   Buffers: shared hit=22
+ Planning Time: 0.381 ms
+ Execution Time: 14.710 ms
+(10 rows)
+
+CREATE INDEX
+ANALYZE
+=== Index 1 : APRÈS (index sur id_facture) ===
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=60.79..60.80 rows=1 width=32) (actual time=0.052..0.053 rows=1.00 loops=1)
+   Buffers: local hit=8 read=10
+   ->  Bitmap Heap Scan on bench_reglements  (cost=4.54..60.75 rows=15 width=6) (actual time=0.027..0.048 rows=15.00 loops=1)
+         Recheck Cond: (id_facture = 4242)
+         Heap Blocks: exact=15
+         Buffers: local hit=8 read=10
+         ->  Bitmap Index Scan on bench_idx_reglements_facture  (cost=0.00..4.54 rows=15 width=0) (actual time=0.013..0.013 rows=15.00 loops=1)
+               Index Cond: (id_facture = 4242)
+               Index Searches: 1
+               Buffers: local read=3
+ Planning:
+   Buffers: shared hit=10, local read=1
+ Planning Time: 0.086 ms
+ Execution Time: 0.067 ms
+(14 rows)
+
+SELECT 300000
+ANALYZE
+=== Index 2 : AVANT (sans index) ===
+                                                        QUERY PLAN                                                        
+--------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=6743.28..6743.53 rows=99 width=14) (actual time=19.139..19.142 rows=101.00 loops=1)
+   Sort Key: date_emission DESC
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: local read=2240 written=1016
+   ->  Seq Scan on bench_documents  (cost=0.00..6740.00 rows=99 width=14) (actual time=0.182..19.126 rows=101.00 loops=1)
+         Filter: ((code_client = 'CLI0420'::text) AND (type_document = 'facture'::text))
+         Rows Removed by Filter: 299899
+         Buffers: local read=2240 written=1016
+ Planning:
+   Buffers: shared hit=39
+ Planning Time: 0.431 ms
+ Execution Time: 19.160 ms
+(12 rows)
+
+CREATE INDEX
+ANALYZE
+=== Index 2 : APRÈS (index composite) ===
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=337.65..337.90 rows=99 width=14) (actual time=0.202..0.205 rows=101.00 loops=1)
+   Sort Key: date_emission DESC
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: local hit=33 read=68
+   ->  Bitmap Heap Scan on bench_documents  (cost=5.44..334.37 rows=99 width=14) (actual time=0.034..0.190 rows=101.00 loops=1)
+         Recheck Cond: ((code_client = 'CLI0420'::text) AND (type_document = 'facture'::text))
+         Heap Blocks: exact=97
+         Buffers: local hit=33 read=68
+         ->  Bitmap Index Scan on bench_idx_documents_client  (cost=0.00..5.41 rows=99 width=0) (actual time=0.021..0.021 rows=101.00 loops=1)
+               Index Cond: ((code_client = 'CLI0420'::text) AND (type_document = 'facture'::text))
+               Index Searches: 1
+               Buffers: local read=4
+ Planning:
+   Buffers: shared hit=23, local read=1
+ Planning Time: 0.064 ms
+ Execution Time: 0.214 ms
+(16 rows)
+
+SELECT 500000
+ANALYZE
+=== Index 3 : AVANT (sans index) ===
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.00..9002.00 rows=1 width=4) (actual time=24.400..24.400 rows=0.00 loops=1)
+   Buffers: local read=2752 written=975
+   ->  Seq Scan on bench_lignes  (cost=0.00..9002.00 rows=1 width=4) (actual time=24.399..24.399 rows=0.00 loops=1)
+         Filter: (ref_article = 'ART999'::text)
+         Rows Removed by Filter: 500000
+         Buffers: local read=2752 written=975
+ Planning:
+   Buffers: shared hit=5
+ Planning Time: 0.436 ms
+ Execution Time: 24.411 ms
+(10 rows)
+
+CREATE INDEX
+ANALYZE
+=== Index 3 : APRÈS (index sur ref_article) ===
+                                                                     QUERY PLAN                                                                      
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..8.44 rows=1 width=4) (actual time=0.010..0.010 rows=0.00 loops=1)
+   Buffers: local read=3
+   ->  Index Only Scan using bench_idx_lignes_article on bench_lignes  (cost=0.42..8.44 rows=1 width=4) (actual time=0.009..0.009 rows=0.00 loops=1)
+         Index Cond: (ref_article = 'ART999'::text)
+         Heap Fetches: 0
+         Index Searches: 1
+         Buffers: local read=3
+ Planning:
+   Buffers: shared hit=7, local read=1
+ Planning Time: 0.047 ms
+ Execution Time: 0.015 ms
+(11 rows)
+
+=== Index 4 : AVANT (sans index partiel) ===
+                                                        QUERY PLAN                                                         
+---------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=9038.69..9041.14 rows=980 width=8) (actual time=18.243..18.266 rows=1025.00 loops=1)
+   Sort Key: date_emission
+   Sort Method: quicksort  Memory: 73kB
+   Buffers: local read=2240
+   ->  Seq Scan on bench_documents  (cost=0.00..8990.00 rows=980 width=8) (actual time=0.022..18.134 rows=1025.00 loops=1)
+         Filter: ((type_document = 'devis'::text) AND (statut = 'envoye'::text) AND (date_emission < (CURRENT_DATE - 15)))
+         Rows Removed by Filter: 298975
+         Buffers: local read=2240
+ Planning Time: 0.022 ms
+ Execution Time: 18.292 ms
+(10 rows)
+
+CREATE INDEX
+ANALYZE
+=== Index 4 : APRÈS (index partiel) ===
+                                                                    QUERY PLAN                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1925.56..1928.15 rows=1039 width=8) (actual time=2.231..2.253 rows=1025.00 loops=1)
+   Sort Key: date_emission
+   Sort Method: quicksort  Memory: 73kB
+   Buffers: local hit=86 read=742
+   ->  Bitmap Heap Scan on bench_documents  (cost=28.33..1873.50 rows=1039 width=8) (actual time=0.478..2.130 rows=1025.00 loops=1)
+         Recheck Cond: ((date_emission < (CURRENT_DATE - 15)) AND (type_document = 'devis'::text) AND (statut = 'envoye'::text))
+         Heap Blocks: exact=824
+         Buffers: local hit=86 read=742
+         ->  Bitmap Index Scan on bench_idx_devis_a_relancer  (cost=0.00..28.07 rows=1039 width=0) (actual time=0.410..0.411 rows=1025.00 loops=1)
+               Index Cond: (date_emission < (CURRENT_DATE - 15))
+               Index Searches: 1
+               Buffers: local read=4
+ Planning:
+   Buffers: shared hit=23, local read=1
+ Planning Time: 0.192 ms
+ Execution Time: 2.281 ms
+(16 rows)
+
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+=== Index créés sur la base ===
+           indexname            |                                                                                     indexdef                                                                                      
+--------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ idx_documents_client_type_date | CREATE INDEX idx_documents_client_type_date ON public.documents USING btree (code_client, type_document, date_emission)
+ idx_documents_devis_a_relancer | CREATE INDEX idx_documents_devis_a_relancer ON public.documents USING btree (date_emission) WHERE (((type_document)::text = 'devis'::text) AND ((statut)::text = 'envoye'::text))
+ idx_lignes_article             | CREATE INDEX idx_lignes_article ON public.lignes USING btree (ref_article)
+ idx_reglements_facture         | CREATE INDEX idx_reglements_facture ON public.reglements USING btree (id_facture)
+(4 rows)
+

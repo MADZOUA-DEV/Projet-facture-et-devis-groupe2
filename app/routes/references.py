@@ -1,7 +1,8 @@
 """Routes des tables de référence : familles, unités, taux de TVA, articles."""
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -163,8 +164,19 @@ def _verifier_unite_famille(db: Session, code_unite, code_famille):
 
 
 @router.get("/articles", response_model=List[schemas.ArticleRead], tags=["Articles"])
-def lister_articles(db: Session = Depends(get_db)):
-    return db.query(Article).order_by(Article.ref_article).all()
+def lister_articles(
+    q: Optional[str] = None,
+    code_famille: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Liste des articles ; `q` cherche dans la référence et la désignation."""
+    requete = db.query(Article)
+    if q and q.strip():
+        motif = f"%{q.strip()}%"
+        requete = requete.filter(or_(Article.designation.ilike(motif), Article.ref_article.ilike(motif)))
+    if code_famille:
+        requete = requete.filter(Article.code_famille == code_famille)
+    return requete.order_by(Article.ref_article).all()
 
 
 @router.get("/articles/{ref}", response_model=schemas.ArticleRead, tags=["Articles"])

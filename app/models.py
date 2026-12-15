@@ -1,4 +1,7 @@
-"""Modèles de données - traduction fidèle du MCD (factures et devis).
+"""Modèles de données - traduction du MCD (factures et devis).
+
+Le schéma de référence est le script sql/01_schema.sql ; ces classes le décrivent
+pour l'application (types et contraintes sont définis dans PostgreSQL).
 
 Conventions :
 - une entité du MCD = une classe ; un attribut = une colonne
@@ -112,7 +115,7 @@ class Article(Base):
     ref_article: Mapped[str] = mapped_column(String(30), primary_key=True)
     designation: Mapped[str] = mapped_column(String(200))
     nature_article: Mapped[str] = mapped_column(String(50))
-    prix_catalogue_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    prix_catalogue_ht: Mapped[Decimal] = mapped_column(Numeric(14, 0))
 
     # MESURER (1,1) et CLASSER (1,1)
     code_unite: Mapped[str] = mapped_column(ForeignKey("unites.code_unite"))
@@ -128,13 +131,13 @@ class Document(Base):
     __tablename__ = "documents"
 
     id_document: Mapped[int] = mapped_column(primary_key=True)
-    numero: Mapped[str] = mapped_column(String(30), unique=True)
+    numero: Mapped[Optional[str]] = mapped_column(String(20), unique=True)
     type_document: Mapped[str] = mapped_column(String(20))  # devis / facture / avoir
     date_creation: Mapped[date] = mapped_column(Date, default=date.today)
     date_emission: Mapped[Optional[date]] = mapped_column(Date)
     statut: Mapped[str] = mapped_column(String(30), default="brouillon")
     taux_remise: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 2))
-    montant_remise: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2))
+    montant_remise: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 0))
     exonere: Mapped[bool] = mapped_column(Boolean, default=False)
     motif_exoneration: Mapped[Optional[str]] = mapped_column(String(300))
 
@@ -242,10 +245,10 @@ class Ligne(Base):
     num_section: Mapped[int] = mapped_column(primary_key=True)
     num_ligne: Mapped[int] = mapped_column(primary_key=True)
     libelle_ligne: Mapped[str] = mapped_column(String(300))
-    quantite: Mapped[Decimal] = mapped_column(Numeric(12, 3))
+    quantite: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     nb_jours: Mapped[Optional[int]] = mapped_column(Integer)
     nb_personnes: Mapped[Optional[int]] = mapped_column(Integer)
-    pu_applique_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    pu_applique_ht: Mapped[Decimal] = mapped_column(Numeric(14, 0))
 
     # REFERENCER (1,1) : article de la ligne
     ref_article: Mapped[str] = mapped_column(ForeignKey("articles.ref_article"))
@@ -261,7 +264,7 @@ class Reglement(Base):
 
     num_reglement: Mapped[int] = mapped_column(primary_key=True)
     date_reglement: Mapped[date] = mapped_column(Date)
-    montant: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    montant: Mapped[Decimal] = mapped_column(Numeric(14, 0))
     mode_paiement: Mapped[str] = mapped_column(String(30))
     reference_paiement: Mapped[Optional[str]] = mapped_column(String(100))
 
@@ -277,7 +280,7 @@ class Journal(Base):
     horodatage: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     action: Mapped[str] = mapped_column(String(50))
     table_cible: Mapped[str] = mapped_column(String(50))
-    id_cible: Mapped[Optional[int]] = mapped_column(Integer)
+    id_cible: Mapped[Optional[str]] = mapped_column(String(50))
     detail: Mapped[Optional[str]] = mapped_column(Text)
 
     # TRACER (1,1) : utilisateur auteur de l'action
