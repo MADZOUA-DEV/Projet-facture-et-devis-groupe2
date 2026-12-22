@@ -1,13 +1,15 @@
-
-__pycache__/
-.DS_Store
+# Secrets : ne jamais publier
 .env
+sauvegardes/
+
+# Environnement et fichiers générés
+venv/
+__pycache__/
+*.pyc
+.DS_Store
 .venv/
 *.db
-*.pyc
-# Environnement et fichiers générés
-# Secrets : ne jamais publier
-sauvegardes/
+
+# Images personnelles de l'entreprise : à ne pas publier
 static/cachet.png
 static/signature.png
-venv/

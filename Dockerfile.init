@@ -1,0 +1,8 @@
+# Petite image « installateur » : le client PostgreSQL (psql) est déjà dans l'image postgres,
+# aucune installation de paquet n'est nécessaire. Les scripts sont COPIÉS dans l'image
+# (pas de dossier partagé avec le Mac).
+FROM postgres:16
+COPY docker/initialiser_base.sh /init/initialiser_base.sh
+COPY sql /init/sql
+ENV SQL_DIR=/init/sql
+ENTRYPOINT ["sh", "/init/initialiser_base.sh"]

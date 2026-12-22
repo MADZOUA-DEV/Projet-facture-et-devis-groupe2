@@ -8,6 +8,19 @@ Application web de gestion des **clients, articles, devis, factures, règlements
 
 > **Avertissement.** Logiciel fourni « tel quel » (licence MIT), issu d'un projet d'étude. Avant tout usage professionnel, vérifiez que les mentions de vos factures, le taux de TVA et vos obligations comptables correspondent à votre réglementation. Faites des sauvegardes.
 
+## 0. Installation rapide (lanceur)
+
+Prérequis : seulement **Docker Desktop** (https://www.docker.com/products/docker-desktop/). Ni PostgreSQL ni Python à installer.
+
+1. Téléchargez le projet (bouton vert « Code » > « Download ZIP ») et décompressez-le **dans un dossier à part**.
+2. Lancez le lanceur :
+   - **Mac / Linux** : dans le Terminal, `bash lancer.command`.
+   - **Windows** : double-clic sur `lancer.bat`.
+3. Les secrets techniques sont générés au hasard dans `.env` (ne jamais partager ce fichier).
+4. Le premier lancement **construit** l'application : comptez plusieurs minutes et une connexion Internet stable. Le navigateur s'ouvre ensuite sur http://127.0.0.1:8000/interface/ : au **premier lancement**, un assistant en deux étapes demande les informations de votre entreprise, puis le compte administrateur (identifiant et mot de passe de votre choix).
+
+Arrêt : `docker compose stop`. Relance : le même lanceur (vos données sont conservées).
+
 ## 1. Installation avec Docker (recommandée)
 
 **Prérequis** : [Docker Desktop](https://www.docker.com/products/docker-desktop/) installé et lancé (Windows, Mac ou Linux), et le projet téléchargé (bouton *Code → Download ZIP* sur GitHub, ou `git clone`).
@@ -23,7 +36,7 @@ Application web de gestion des **clients, articles, devis, factures, règlements
    docker compose up --build
    ```
    La première fois, le téléchargement et la création de la base prennent quelques minutes.
-5. Ouvrez **http://127.0.0.1:8000/interface/** et connectez-vous avec `ADMIN_LOGIN` / `ADMIN_PASSWORD` du fichier `.env`.
+5. Ouvrez **http://127.0.0.1:8000/interface/** puis suivez l'assistant de premier lancement (entreprise, puis compte administrateur). Si vous avez renseigné `ADMIN_PASSWORD` dans `.env`, le compte est déjà créé : connectez-vous avec `ADMIN_LOGIN` / `ADMIN_PASSWORD`.
 6. Dans l'application : renseignez votre entreprise (écran **Entreprise**), vos familles et articles, puis créez les comptes de vos collaborateurs (écran **Utilisateurs**, rôles : administrateur, commercial, comptable).
 
 Commandes utiles :
