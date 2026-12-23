@@ -35,7 +35,11 @@ ALGORITHME = "HS256"
 DUREE_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "480"))
 
 # Seules ces requêtes sont accessibles sans jeton
-PUBLIC = {("POST", "/auth/login"), ("GET", "/")}
+PUBLIC = {
+    ("POST", "/auth/login"), ("GET", "/"),
+    # Premier lancement : POST /installation refuse tout dès qu'un utilisateur existe
+    ("GET", "/installation/etat"), ("POST", "/installation"),
+}
 
 schema_bearer = HTTPBearer(
     auto_error=False,

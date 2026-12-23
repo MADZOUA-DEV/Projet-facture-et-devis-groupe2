@@ -168,3 +168,11 @@ button:disabled { opacity: .55; cursor: wait; }
   .menu, .barre, .entete .actions, .filtres { display: none !important; }
   .zone { max-width: none; padding: 0; }
 }
+
+/* ---------- Premier lancement ---------- */
+.connexion .carte.carte-installation { max-width: 640px; }
+.etapes { display: flex; gap: .5rem; margin: .75rem 0 1.25rem; }
+.etape { flex: 1; height: 4px; border-radius: 2px; background: var(--bord); }
+.etape.actif { background: var(--principal); }
+.actions-installation { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
+.actions-installation .btn-principal:only-child { margin-left: auto; }

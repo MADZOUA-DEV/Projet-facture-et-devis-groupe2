@@ -2,8 +2,8 @@
 
 Utilisation (depuis la racine du projet, environnement Python activé) :
     ADMIN_PASSWORD='un mot de passe solide' python scripts/creer_admin.py
-Variables : ADMIN_LOGIN (défaut « admin »), ADMIN_NOM, ADMIN_PASSWORD (obligatoire,
-8 caractères minimum). Ne fait rien si des utilisateurs existent déjà : le script
+Variables facultatives : ADMIN_LOGIN (défaut « admin »), ADMIN_NOM, ADMIN_PASSWORD (8 caractères
+minimum). Sans ADMIN_PASSWORD, rien n'est créé : l'écran de premier lancement s'en charge. Ne fait rien si des utilisateurs existent déjà : le script
 est donc sans danger à relancer (par exemple à chaque démarrage de Docker).
 """
 import os
@@ -24,8 +24,10 @@ def main() -> int:
             print("Des utilisateurs existent déjà : aucun compte créé.")
             return 0
         if len(mot_de_passe) < 8:
-            print("ADMIN_PASSWORD est absent ou trop court (8 caractères minimum).", file=sys.stderr)
-            return 1
+            # Cas normal d'une installation neuve : l'écran de premier lancement (navigateur)
+            # demandera les informations de l'entreprise et le mot de passe administrateur.
+            print("Aucun ADMIN_PASSWORD valide : l'installation se terminera dans le navigateur.")
+            return 0
         db.add(Utilisateur(
             login=os.getenv("ADMIN_LOGIN", "admin"),
             nom_utilisateur=os.getenv("ADMIN_NOM", "Administrateur"),

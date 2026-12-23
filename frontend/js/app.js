@@ -149,6 +149,20 @@ document.addEventListener("change", (e) => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerModal(); });
 
 // ------------------------------------------------------------------ Départ
+// On demande d'abord au serveur si l'installation est terminée : sinon, écran de premier lancement.
+async function demarrer() {
+  let etat = null;
+  try {
+    const reponse = await fetch(BASE + "/installation/etat");
+    if (reponse.ok) etat = await reponse.json();
+  } catch (e) { /* serveur injoignable : l'écran de connexion l'expliquera */ }
+  if (etat && etat.installe === false) {
+    Session.fermer();
+    afficherInstallation();
+    return;
+  }
+  if (Session.jeton && Session.utilisateur) afficherApplication();
+  else afficherConnexion();
+}
 Session.charger();
-if (Session.jeton && Session.utilisateur) afficherApplication();
-else afficherConnexion();
+demarrer();

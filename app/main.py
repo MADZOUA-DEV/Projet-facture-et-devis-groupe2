@@ -17,7 +17,7 @@ from app.routes import (
 )
 
 # Toute l'application exige un jeton valide (sauf /auth/login et /) : voir app/auth.py
-app = FastAPI(title="Factures et devis", version="0.5.0", dependencies=[Depends(verifier_acces)])
+app = FastAPI(title="Factures et devis", version="0.6.0", dependencies=[Depends(verifier_acces)])
 
 # Adresses des interfaces autorisées à appeler l'API depuis un navigateur
 origines = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if o.strip()]
