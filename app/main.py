@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from app.auth import verifier_acces
 from app.routes import (
     auth, avoirs, clients, documents, entreprise, exports, factures, journal, pdf, references,
-    tableau_de_bord, utilisateurs,
+    tableau_de_bord, utilisateurs,installation,
 )
 
 # Toute l'application exige un jeton valide (sauf /auth/login et /) : voir app/auth.py
@@ -30,6 +30,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(installation.router)
 app.include_router(references.router)
 app.include_router(clients.router)
 app.include_router(utilisateurs.router)
