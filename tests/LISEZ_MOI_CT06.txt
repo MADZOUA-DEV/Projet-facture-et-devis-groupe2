@@ -1,0 +1,39 @@
+CT-06 - Factures & Devis, groupe 02
+
+Ces scripts sont prevus pour le schema du depot fourni.
+Ils n'ont pas ete executes sur votre base.
+
+1. Dans le dossier du projet, placer les trois fichiers .sql dans tests\.
+   Utiliser une installation de test dediee contenant les donnees de demonstration.
+   La preparation ajoute 20 brouillons ; elle ne doit pas etre lancee sur une base de production.
+
+2. Depuis la racine du projet, dans CMD :
+   type tests\preparer_ct06.sql | docker compose exec -T db psql -U bd_proprietaire -d factures_devis
+   Relever les deux listes ids affichees pour A et B.
+   Si une erreur apparait, ne pas lancer les sessions.
+
+3. Ouvrir deux fenetres CMD dans le dossier du projet.
+   Dans A, saisir la commande suivante, puis coller la liste A sans espaces :
+   set /p IDS_A=Liste A :
+   Dans B, faire de meme :
+   set /p IDS_B=Liste B :
+
+4. Lancer les commandes dans les deux fenetres au meme moment :
+   type tests\session_ct06.sql | docker compose exec -T db psql -U bd_proprietaire -d factures_devis -v ids=%IDS_A% > session_A.txt 2>&1
+   type tests\session_ct06.sql | docker compose exec -T db psql -U bd_proprietaire -d factures_devis -v ids=%IDS_B% > session_B.txt 2>&1
+   Chaque commande va dans sa propre fenetre. Les listes doivent etre distinctes.
+   Lire les fichiers session_A.txt et session_B.txt. Verifier les erreurs,
+   les heures de debut et de fin, et les dix emissions de chaque session.
+   Un chevauchement des intervalles indique que les sessions se sont recouvertes.
+   Si elles ne se recouvrent pas, preparer un nouveau lot avant un nouvel essai.
+
+5. Dans une fenetre CMD, saisir les 20 identifiants separes par des virgules :
+   set /p IDS_TOUS=Les 20 identifiants :
+   type tests\verifier_ct06.sql | docker compose exec -T db psql -U bd_proprietaire -d factures_devis -v ids=%IDS_TOUS% > bilan_ct06.txt 2>&1
+   Lire bilan_ct06.txt : 20 factures, 20 numeros distincts, une annee,
+   continuite_ok = t. Comparer le compteur au dernier numero de l'annee
+   si aucune autre facture n'a ete emise depuis.
+
+6. Conserver les sorties et les heures. Un bilan n'est valide que si les
+   deux sessions ont reussi et si les intervalles se chevauchent.
+   Reporter les resultats observes dans le rapport R5.

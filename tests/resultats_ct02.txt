@@ -1,0 +1,16 @@
+OK | 0 | zéro
+OK | 1 | un
+OK | 19 | dix-neuf
+OK | 21 | vingt et un
+OK | 70 | soixante-dix
+OK | 71 | soixante et onze
+OK | 80 | quatre-vingts
+OK | 81 | quatre-vingt-un
+OK | 91 | quatre-vingt-onze
+OK | 100 | cent
+OK | 200 | deux cents
+OK | 1000 | mille
+OK | 200000 | deux cent mille
+OK | 1000000 | un million
+
+Bilan : 14/14 réussis
